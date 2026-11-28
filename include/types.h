@@ -5,12 +5,19 @@
 #include <dolphin/types.h>
 #include "macros.h"
 
-#define VER_GAFE01_00 0
-#define VER_GAFU01_00 1
+#define VER_GAFE01_00 0 // US/Canada
+#define VER_GAFU01_00 1 // Australia
+#define VER_GAFP01_00 2 // PAL
+
+#define GAME_LANG_EN 0 // English - US/Canada/Australia/UK (UK version has British English)
+#define GAME_LANG_ES 1 // Spanish - Spain
+#define GAME_LANG_FR 2 // French - France
+#define GAME_LANG_IT 3 // Italian - Italy
+#define GAME_LANG_DE 4 // German - Germany
 
 // TODO: add PAL version to this check
 // Adjusts values based on regional frame rate (Hz)
-#if VERSION == VER_GAFU01_00
+#if VERSION == VER_GAFU01_00 || VERSION == VER_GAFP01_00
 #define FRAMERATE_ADJ(n) (((n) * 60) / 50) // less frames so more value
 #define FRAMERATE_TIMER(n) (((n) * 50) / 60) // less frames so less timer
 #define FRAMERATE_SELECT(f60, f50) (f50)
@@ -169,6 +176,14 @@ typedef u32 unknown;
 // Some definitions rely on wchar_t being defined
 typedef unsigned short wchar_t;
 #endif
+
+#define READU32_BE(ptr, offset) (((u32)(ptr)[offset] << 24) | ((u32)(ptr)[(offset)+1] << 16) | ((u32)(ptr)[(offset)+2] << 8) | (u32)(ptr)[(offset)+3])
+#ifndef CW_FORCE_STRINGS
+#define CW_FORCE_STRINGS(module, ...) \
+    void fake_function(...); \
+    void FORCE_STRINGS##module(void) { fake_function(__VA_ARGS__); }
+#endif
+
 
 // #if DEBUG
 // #define ASSERTLINE(line, cond) \

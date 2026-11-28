@@ -35,6 +35,8 @@ DEFAULT_VERSION = 0
 VERSIONS = [
     "GAFE01_00",  # USA Rev 0
     "GAFU01_00",  # Australia Rev 0
+    "GAFP01_00",  # PAL Rev 0 (English unless --language is supplied)
+    *[f"GAFP01_00_{language}" for language in ("en", "fr", "de", "it", "es")],
 ]
 
 parser = argparse.ArgumentParser()
@@ -49,9 +51,14 @@ parser.add_argument(
     "-v",
     "--version",
     choices=VERSIONS,
-    type=str.upper,
+    type=lambda value: value[:9].upper() + value[9:].lower(),
     default=VERSIONS[DEFAULT_VERSION],
     help="version to build",
+)
+parser.add_argument(
+    "--language",
+    choices=("en", "fr", "de", "it", "es"),
+    help="PAL language (default: en); also selectable with --version GAFP01_00_en",
 )
 parser.add_argument(
     "--build-dir",
@@ -108,6 +115,11 @@ parser.add_argument(
     help="path to sjiswrap.exe (optional)",
 )
 parser.add_argument(
+    "--fast-mwcc",
+    action="store_true",
+    help="use optimized GC 1.3.2f1/2.6f1 with built-in SJIS conversion (default: stock)",
+)
+parser.add_argument(
     "--ninja",
     metavar="BINARY",
     type=Path,
@@ -146,8 +158,19 @@ parser.add_argument(
 args = parser.parse_args()
 
 config = ProjectConfig()
-config.version = str(args.version)
-version_num = VERSIONS.index(config.version)
+release_version = args.version[:9]
+is_pal = release_version == "GAFP01_00"
+is_aus = release_version == "GAFU01_00"
+use_aus_profile = is_aus or is_pal
+language_ids = {"en": 0, "es": 1, "fr": 2, "it": 3, "de": 4}
+if args.language and not is_pal:
+    parser.error("--language is only supported for GAFP01_00")
+version_language = args.version[10:] if len(args.version) > 9 else None
+if args.language and version_language and args.language != version_language:
+    parser.error("--language conflicts with the language in --version")
+language = args.language or version_language or "en"
+config.version = f"{release_version}_{language}" if is_pal else release_version
+version_num = {"GAFE01_00": 0, "GAFU01_00": 1, "GAFP01_00": 2}[release_version]
 
 # Apply arguments
 config.build_dir = args.build_dir
@@ -228,12 +251,14 @@ cflags_base = [
     "-maxerrors 1",
     "-nosyspath",
     # dtk-specific includes
+    *(["-i include/PAL", "-i include/PAL/dolphin"] if is_pal else []),
     "-i include",
     "-i include/dolphin",
     "-i include/libc",
     "-i src/static/dolphin",
     f"-i build/{config.version}/include",
     f"-DVERSION={version_num}",
+    f"-d GAME_LANGUAGE={language_ids[language]}",
 ]
 
 # Debug flags
@@ -265,6 +290,18 @@ cflags_static = [
     "-O4,s",
 ]
 
+# DOL libraries use speed optimization in Australia. Keep the size profile for
+# US libraries and the boot assets' original US compiler settings.
+cflags_static_speed = [*cflags_base, *cflags_common, "-O4,p"]
+cflags_static_lib = cflags_static_speed if use_aus_profile else cflags_static
+cflags_aus_includes = ["-i include/AUS", "-i src/AUS/static"] if use_aus_profile else []
+cflags_boot = [*cflags_static_lib, "-sdata 0", "-sdata2 0", "-inline on"]
+cflags_emu64 = [
+    *cflags_static_speed,
+    "-lang=c++",
+    "-inline off" if use_aus_profile else "-inline auto",
+]
+
 # Metrowerks library flags
 cflags_runtime = [
     *cflags_base,
@@ -283,19 +320,38 @@ cflags_foresta = [
     "-sym on",
 ]
 
-if version_num >= 1:
-    cflags_foresta.append("-O4,p")
-    cflags_foresta.append("-inline off")
-    config.linker_version = "GC/2.6"
-    foresta_compiler = "GC/2.6"
-else:
-    cflags_foresta.append("-O4,s")
-    config.linker_version = "GC/1.3.2"
-    foresta_compiler = "GC/1.3.2"
+config.linker_version = "GC/2.6" if use_aus_profile else "GC/1.3.2"
+cflags_foresta += ["-O4,p", "-inline off"] if use_aus_profile else ["-O4,s"]
 
 
 # Helper function for Dolphin libraries
 def DolphinLib(lib_name: str, objects: List[Object]) -> Dict[str, Any]:
+    # The imported SDKs have no GBA or OdemuExi2 implementation.
+    if use_aus_profile and lib_name not in ("gba", "OdemuExi2"):
+        # The Australian SDK has no GXStubs object.
+        objects = [obj for obj in objects if obj.name != "dolphin/gx/GXStubs.c"]
+        if lib_name == "dvd":
+            objects += [
+                Object(False, "dolphin/dvd/dvdidutils.c"),
+                Object(False, "dolphin/dvd/dvdFatal.c"),
+            ]
+        for obj in objects:
+            # Australia's splits retain archive names, unlike the US splits.
+            obj.options["source"] = obj.name.removeprefix("dolphin/")
+            obj.name = f"{lib_name}.a/{Path(obj.name).name}"
+            if obj.name in dolphin26_mkdd_objects:
+                obj.options["cflags"] = cflags_dolphin26_mkdd
+                obj.completed = Matching
+            else:
+                obj.completed = obj.name in dolphin26_matching_objects or Equivalent
+        return {
+            "lib": lib_name,
+            "mw_version": "GC/1.2.5n",
+            "cflags": cflags_dolphin26,
+            "progress_category": "sdk",
+            "src_dir": f"{dolphin26_src_dir}/src",
+            "objects": objects,
+        }
     return {
         "lib": lib_name,
         "mw_version": "GC/1.2.5n",
@@ -307,6 +363,8 @@ def DolphinLib(lib_name: str, objects: List[Object]) -> Dict[str, Any]:
 
 
 def DolphinLibMtx(lib_name: str, objects: List[Object]) -> Dict[str, Any]:
+    if use_aus_profile:
+        return DolphinLib(lib_name, objects)
     return {
         "lib": lib_name,
         "mw_version": "GC/1.2.5",
@@ -320,10 +378,16 @@ def DolphinLibMtx(lib_name: str, objects: List[Object]) -> Dict[str, Any]:
 def JSystemLib(lib_name: str, objects: List[Object]) -> Dict[str, Any]:
     return {
         "lib": lib_name,
-        "mw_version": "GC/1.3.2",
-        "cflags": [*cflags_base, "-O4,s", "-char signed"],
+        "mw_version": config.linker_version,
+        "cflags": [
+            *cflags_aus_includes,
+            *cflags_base,
+            "-O4,p" if use_aus_profile else "-O4,s",
+            "-char signed",
+            *(["-inline auto"] if use_aus_profile else []),
+        ],
         "progress_category": "jsystem",
-        "src_dir": "src/static",
+        "src_dir": "src/AUS/static" if use_aus_profile else "src/static",
         "objects": objects,
     }
 
@@ -332,7 +396,7 @@ def JSystemLib(lib_name: str, objects: List[Object]) -> Dict[str, Any]:
 def Rel(lib_name: str, objects: List[Object]) -> Dict[str, Any]:
     return {
         "lib": lib_name,
-        "mw_version": foresta_compiler,
+        "mw_version": config.linker_version,
         "cflags": cflags_foresta,
         "progress_category": "game",
         "objects": objects,
@@ -351,42 +415,305 @@ def MatchingFor(*versions):
     return config.version in versions
 
 
+# The Australian release uses the newer MSL/runtime sources and headers.
+mwcc26_src_dir = "src/static/mwcc/2.6"
+cflags_mwcc26 = [
+    f"-i {mwcc26_src_dir}/include",
+    f"-i {mwcc26_src_dir}/include/MSL_C",
+    f"-i {mwcc26_src_dir}/include/Runtime",
+    *cflags_base,
+    "-O4,p",
+    "-inline deferred,auto",
+    "-use_lmw_stmw on",
+    "-str reuse,pool,readonly",
+    "-common off",
+    "-char signed",
+    "-fp_contract on",
+    "-func_align 4",
+    "-DMSL_USE_INLINES=1",
+    "-D__GEKKO__",
+]
+msl26_objects = [
+    Object(Matching, "MSL_C.PPCEABI.bare.H/abort_exit.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/errno.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/ansi_files.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/ansi_fp.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/arith.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/buffer_io.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/critical_regions.gamecube.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/ctype.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/direct_io.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/file_io.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/FILE_POS.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/mbstring.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/mem.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/mem_funcs.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/misc_io.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/printf.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/rand.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/float.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/scanf.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/string.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/strtoul.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/wchar_io.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/uart_console_io_gcn.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/e_acos.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/e_atan2.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/e_pow.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/e_rem_pio2.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/k_cos.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/k_rem_pio2.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/k_sin.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/s_atan.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/s_ceil.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/s_copysign.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/s_cos.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/s_floor.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/s_frexp.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/s_ldexp.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/s_modf.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/s_sin.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/w_acos.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/w_atan2.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/w_pow.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/e_sqrt.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/math_ppc.c"),
+    Object(Matching, "MSL_C.PPCEABI.bare.H/w_sqrt.c"),
+]
+runtime26_objects = [
+    Object(Matching, "Runtime.PPCEABI.H/CPlusLibPPC.cp"),
+    Object(Matching, "Runtime.PPCEABI.H/Gecko_ExceptionPPC.cp"),
+    Object(Matching, "Runtime.PPCEABI.H/global_destructor_chain.c"),
+    Object(Matching, "Runtime.PPCEABI.H/NMWException.cp", extra_cflags=["-Cpp_exceptions on"]),
+    Object(Matching, "Runtime.PPCEABI.H/ptmf.c"),
+    Object(Matching, "Runtime.PPCEABI.H/runtime.c"),
+    Object(Matching, "Runtime.PPCEABI.H/__init_cpp_exceptions.cpp"),
+    Object(Matching, "Runtime.PPCEABI.H/__mem.c"),
+    Object(Matching, "Runtime.PPCEABI.H/__va_arg.c"),
+]
+
+
+# Australian GameCube Dolphin SDK, isolated from the original US SDK headers.
+# The SDK itself uses GC/1.2.5n (GC/1.2.5 for mtx).
+dolphin26_src_dir = "src/static/dolphin/2.6"
+# Verified at 100% for code and data against GAFU01_00 in objdiff.
+dolphin26_matching_objects = {
+    "ai.a/ai.c",
+    "ar.a/ar.c",
+    "card.a/CARDBios.c",
+    "dsp.a/dsp.c",
+    "base.a/PPCArch.c",
+    "os.a/OS.c",
+    "os.a/OSAlarm.c",
+    "os.a/OSAlloc.c",
+    "os.a/OSArena.c",
+    "os.a/OSAudioSystem.c",
+    "os.a/OSCache.c",
+    "os.a/OSContext.c",
+    "os.a/OSError.c",
+    "os.a/OSInterrupt.c",
+    "os.a/OSLink.c",
+    "os.a/OSMessage.c",
+    "os.a/OSMemory.c",
+    "os.a/OSMutex.c",
+    "os.a/OSReboot.c",
+    "os.a/OSResetSW.c",
+    "os.a/OSRtc.c",
+    "os.a/OSSync.c",
+    "os.a/OSThread.c",
+    "os.a/OSTime.c",
+    "vi.a/vi.c",
+    "db.a/db.c",
+    "mtx.a/mtx.c",
+    "mtx.a/mtxvec.c",
+    "mtx.a/mtx44.c",
+    "mtx.a/vec.c",
+    "dvd.a/dvdlow.c",
+    "dvd.a/dvdfs.c",
+    "dvd.a/dvdqueue.c",
+    "dvd.a/dvderror.c",
+    "dvd.a/dvdFatal.c",
+    "pad.a/Padclamp.c",
+    "card.a/CARDBlock.c",
+    "card.a/CARDDir.c",
+    "card.a/CARDCheck.c",
+    "card.a/CARDFormat.c",
+    "card.a/CARDCreate.c",
+    "card.a/CARDRead.c",
+    "card.a/CARDWrite.c",
+    "card.a/CARDDelete.c",
+    "card.a/CARDStat.c",
+    "card.a/CARDStatEx.c",
+    "card.a/CARDNet.c",
+    "gx.a/GXFrameBuf.c",
+    "gx.a/GXAttr.c",
+    "gx.a/GXLight.c",
+    "gx.a/GXTev.c",
+    "gx.a/GXPixel.c",
+    "gx.a/GXInit.c",
+    "gx.a/GXFifo.c",
+    "gx.a/GXMisc.c",
+    "gx.a/GXGeometry.c",
+    "gx.a/GXDisplayList.c",
+    "gx.a/GXTexture.c",
+    "gx.a/GXBump.c",
+    "gx.a/GXTransform.c",
+    "gx.a/GXPerf.c",
+    "amcstubs.a/AmcExi2Stubs.c",
+    "odenotstub.a/odenotstub.c",
+}
+# These replacements from MKDD match both code and data in GAFU01_00.
+dolphin26_mkdd_objects = {
+    "ar.a/arq.c",
+    "card.a/CARDMount.c",
+    "card.a/CARDOpen.c",
+    "card.a/CARDRdwr.c",
+    "card.a/CARDRename.c",
+    "dvd.a/dvd.c",
+    "dvd.a/fstload.c",
+    "dvd.a/dvdidutils.c",
+    "exi.a/EXIBios.c",
+    "exi.a/EXIUart.c",
+    "os.a/__ppc_eabi_init.cpp",
+    "os.a/__start.c",
+    "os.a/OSFont.c",
+    "os.a/OSReset.c",
+    "pad.a/Pad.c",
+    "si.a/SIBios.c",
+    "si.a/SISamplingRate.c",
+}
+cflags_dolphin26_includes = [
+    f"-i {dolphin26_src_dir}/include",
+    f"-i {dolphin26_src_dir}/include/dolphin",
+    f"-i {mwcc26_src_dir}/include",
+    f"-i {mwcc26_src_dir}/include/MSL_C",
+    f"-i {mwcc26_src_dir}/include/Runtime",
+    f"-ir {dolphin26_src_dir}/src",
+]
+cflags_dolphin26 = [
+    *cflags_dolphin26_includes,
+    *[
+        flag for flag in cflags_base
+        if flag not in ("-i include/dolphin", "-i include/libc", "-i src/static/dolphin")
+    ],
+    "-O4,p",
+    "-inline auto",
+    "-RTTI off",
+    "-str reuse",
+    "-fp_contract off",
+    "-char signed",
+    "-D__GEKKO__",
+    "-DSDK_REVISION=0",
+]
+# These TUs use different compiler options with the same consolidated headers.
+cflags_dolphin26_mkdd = [
+    *cflags_dolphin26_includes,
+    *[flag for flag in cflags_base if not flag.startswith("-i ")],
+    "-O4,p",
+    "-inline auto",
+    "-RTTI off",
+    "-str reuse",
+    "-fp_contract off",
+    "-char signed",
+    "-use_lmw_stmw on",
+    "-common off",
+    "-fp fmadd",
+    "-DMATCHING=1",
+]
+
+
 config.warn_missing_config = False
 config.warn_missing_source = False
+# With symbols enabled, MWCC places included helper files in separate code
+# contributions. Australia links those after the entry points; US uses source order.
+cflags_jaudio_symbols = [] if use_aus_profile else ["-sym off"]
+cflags_jaudio_order = [*cflags_jaudio_symbols, "-i src/static/jaudio_NES/internal"]
+
+# Australian MetroTRK uses the GameCube sources imported from Twilight Princess.
+trk26_root = "src/static/TRK_MINNOW_DOLPHIN/2.6"
+cflags_trk26 = [
+    *[flag for flag in cflags_base if not flag.startswith("-i ")],
+    f"-i {trk26_root}/include",
+    *cflags_dolphin26_includes,
+    "-O4,p", "-use_lmw_stmw on", "-rostr", "-str reuse",
+    "-gccinc", "-common off", "-inline deferred,auto", "-char signed",
+    "-sdata 0", "-sdata2 0", "-D__GEKKO__", "-DSDK_REVISION=0",
+]
+trk26_objects = [
+    Object(Matching, "TRK_Minnow_Dolphin.a/mainloop.c", source="mainloop.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/nubevent.c", source="nubevent.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/nubinit.c", source="nubinit.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/msg.c", source="msg.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/msgbuf.c", source="msgbuf.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/serpoll.c", source="serpoll.c", extra_cflags=["-sdata 8"]),
+    Object(Matching, "TRK_Minnow_Dolphin.a/usr_put.c", source="usr_put.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/dispatch.c", source="dispatch.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/msghndlr.c", source="msghndlr.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/support.c", source="support.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/mutex_TRK.c", source="mutex_TRK.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/notify.c", source="notify.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/flush_cache.c", source="flush_cache.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/mem_TRK.c", source="mem_TRK.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/targimpl.c", source="targimpl.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/targsupp.s", source="targsupp.s"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/mpc_7xx_603e.c", source="mpc_7xx_603e.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/__exception.s", source="__exception.s"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/dolphin_trk.c", source="dolphin_trk.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/main_TRK.c", source="main_TRK.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/dolphin_trk_glue.c", source="dolphin_trk_glue.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/targcont.c", source="targcont.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/target_options.c", source="target_options.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/mslsupp.c", source="mslsupp.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/UDP_Stubs.c", source="UDP_Stubs.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/ddh_main.c", source="ddh_main.c", extra_cflags=["-sdata 8"]),
+    Object(Matching, "TRK_Minnow_Dolphin.a/CircleBuffer.c", source="CircleBuffer.c"),
+    Object(Matching, "TRK_Minnow_Dolphin.a/gdev_main.c", source="gdev_main.c", extra_cflags=["-sdata 8"]),
+    Object(Matching, "TRK_Minnow_Dolphin.a/MWTrace.c", source="MWTrace.c", extra_cflags=["-sdata 8"]),
+    Object(Matching, "TRK_Minnow_Dolphin.a/MWCriticalSection_gc.cpp", source="MWCriticalSection_gc.cpp"),
+]
+
 config.libs = [
     {
         "lib": "boot",
         "mw_version": config.linker_version,
-        "cflags": [
-            *cflags_static,
-            "-sdata 0",
-            "-sdata2 0",
-            "-inline on",
-        ],
+        "cflags": cflags_boot,
         "progress_category": "game",
         "src_dir": "src/static",
         "objects": [
             Object(Matching, "boot.c"),
-            Object(Matching, "jsyswrap.cpp"),
-            Object(Matching, "version.c"),
+            Object(
+                Matching, "jsyswrap.cpp",
+                cflags=[*cflags_aus_includes, *cflags_boot] if use_aus_profile else None,
+                extra_cflags=["-inline off"] if use_aus_profile else [],
+            ),
+            Object(Matching, "version.o" if use_aus_profile else "version.c", source="version.c"),
             Object(Matching, "initial_menu.c"),
             Object(Matching, "dvderr.c", extra_cflags=["-pool off"]),
+            *([Object(Matching, "bootdata.obj")] if use_aus_profile else []),
             Object(Matching, "bootdata/gam_win1.c"),
             Object(Matching, "bootdata/gam_win2.c"),
             Object(Matching, "bootdata/gam_win3.c"),
             Object(Matching, "bootdata/logo_nin.c"),
-            Object(Matching, "nintendo_hi_0.c"),
-            Object(Matching, "GBA2/JoyBoot.c"),
+            Object(Matching, "nintendo_hi_0.o" if use_aus_profile else "nintendo_hi_0.c", source="nintendo_hi_0.c"),
+            Object(
+                Matching, "GBA2/JoyBoot.c",
+                src_dir="src/AUS/static" if use_aus_profile else None,
+                extra_cflags=["-lang=c++", "-inline off"] if use_aus_profile else [],
+            ),
         ],
     },
     {
         "lib": "libforest",
         "mw_version": config.linker_version,
-        "cflags": cflags_static,
+        "cflags": cflags_static_lib,
         "progress_category": "library",
         "src_dir": "src/static",
         "objects": [
-            Object(Matching, "libforest/emu64/emu64.c", extra_cflags=["-lang=c++", "-O4,p", "-inline auto"]),
+            Object(
+                Matching,
+                "libforest/emu64/emu64.c",
+                cflags=cflags_emu64,
+            ),
             Object(Matching, "libforest/osreport.c"),
             Object(Matching, "libforest/fault.c"),
             Object(Matching, "libforest/ReconfigBATs.c"),
@@ -395,7 +722,7 @@ config.libs = [
     {
         "lib": "libu64",
         "mw_version": config.linker_version,
-        "cflags": cflags_static,
+        "cflags": cflags_static_lib,
         "progress_category": "library",
         "src_dir": "src/static",
         "objects": [
@@ -408,7 +735,11 @@ config.libs = [
     {
         "lib": "libc64",
         "mw_version": config.linker_version,
-        "cflags": cflags_static,
+        "cflags": [
+            *cflags_aus_includes,
+            *cflags_static_lib,
+            *(["-inline off"] if use_aus_profile else []),
+        ],
         "progress_category": "library",
         "src_dir": "src/static",
         "objects": [
@@ -424,7 +755,7 @@ config.libs = [
     {
         "lib": "libultra",
         "mw_version": config.linker_version,
-        "cflags": [*cflags_static, "-O4,p", "-inline auto"],
+        "cflags": [*cflags_static_speed, "-inline auto"],
         "progress_category": "library",
         "src_dir": "src/static",
         "objects": [
@@ -466,9 +797,13 @@ config.libs = [
     {
         "lib": "libjsys",
         "mw_version": config.linker_version,
-        "cflags": cflags_static,
+        "cflags": [
+            *cflags_aus_includes,
+            *cflags_static_lib,
+            *(["-inline off"] if use_aus_profile else []),
+        ],
         "progress_category": "library",
-        "src_dir": "src/static",
+        "src_dir": "src/AUS/static" if use_aus_profile else "src/static",
         "objects": [
             Object(Matching, "libjsys/jsyswrapper.cpp"),
         ],
@@ -717,6 +1052,7 @@ config.libs = [
             Object(Matching, "JSystem/JUtility/JUTFontData_Ascfont_fix12.s"),
             Object(Matching, "JSystem/JUtility/JUTGamePad.cpp"),
             Object(Matching, "JSystem/JUtility/JUTGraphFifo.cpp"),
+            Object(MatchingFor("GAFU01_00"), "JSystem/JUtility/JUTGba.cpp", extra_cflags=[] if use_aus_profile else ["-O4,p"]),
             Object(Matching, "JSystem/JUtility/JUTProcBar.cpp"),
             Object(Matching, "JSystem/JUtility/JUTResFont.cpp"),
             Object(Matching, "JSystem/JUtility/JUTVideo.cpp"),
@@ -772,9 +1108,9 @@ config.libs = [
         "objects": [
             Object(Matching, "jaudio_NES/internal/aictrl.c"),
             Object(Matching, "jaudio_NES/internal/astest.c"),
-            Object(Matching, "jaudio_NES/internal/audiothread.c", extra_cflags=["-sym off"]), # The entire lib probably has sym off
+            Object(Matching, "jaudio_NES/internal/audiothread.c", extra_cflags=cflags_jaudio_symbols),
             Object(Matching, "jaudio_NES/internal/cpubuf.c"),
-            Object(Matching, "jaudio_NES/internal/dspboot.c"),
+            Object(Matching, "jaudio_NES/internal/dspboot.c", extra_cflags=cflags_jaudio_order),
             Object(Matching, "jaudio_NES/internal/dspbuf.c"),
             Object(Matching, "jaudio_NES/internal/dspproc.c"),
             Object(Matching, "jaudio_NES/internal/dummyrom.c"),
@@ -797,7 +1133,7 @@ config.libs = [
             Object(Matching, "jaudio_NES/internal/channel.c"),
             Object(Matching, "jaudio_NES/internal/cmdstack.c"),
             Object(Matching, "jaudio_NES/internal/connect.c"),
-            Object(Matching, "jaudio_NES/internal/driver.c", extra_cflags=["-vector on"]),
+            Object(Matching, "jaudio_NES/internal/driver.c", extra_cflags=["-vector on", *cflags_jaudio_symbols]),
             Object(Matching, "jaudio_NES/internal/driverinterface.c"),
             Object(Matching, "jaudio_NES/internal/dsp_cardunlock.c"),
             Object(Matching, "jaudio_NES/internal/dsp_GBAKey.c"),
@@ -809,12 +1145,12 @@ config.libs = [
             Object(Matching, "jaudio_NES/internal/heapctrl.c"),
             Object(Matching, "jaudio_NES/internal/ipldec.c"),
             Object(Matching, "jaudio_NES/internal/ja_calc.c", extra_cflags=["-sym off"]),
-            Object(Matching, "jaudio_NES/internal/jammain_2.c", extra_cflags=["-sym off"]),
+            Object(Matching, "jaudio_NES/internal/jammain_2.c", extra_cflags=cflags_jaudio_order),
             Object(Matching, "jaudio_NES/internal/jamosc.c"),
             Object(Matching, "jaudio_NES/internal/memory.c", extra_cflags=["-pragma \"scheduling 7400\""]),
             Object(Matching, "jaudio_NES/internal/midplay.c"),
             Object(Matching, "jaudio_NES/internal/noteon.c"),
-            Object(Matching, "jaudio_NES/internal/oneshot.c"),
+            Object(Matching, "jaudio_NES/internal/oneshot.c", extra_cflags=cflags_jaudio_order),
             Object(Matching, "jaudio_NES/internal/rate.c"),
             Object(Matching, "jaudio_NES/internal/rspsim.c"),
             Object(Matching, "jaudio_NES/internal/seqsetup.c"),
@@ -825,15 +1161,16 @@ config.libs = [
     },
     {
         "lib": "Famicom",
-        "mw_version": "GC/1.3.2",
+        "mw_version": config.linker_version,
         "cflags": [
-            *cflags_static,
+            *cflags_aus_includes,
+            *cflags_static_lib,
             "-sdata 0",
             "-sdata2 0",
-            "-sym on",
+            *(["-inline off"] if use_aus_profile else []),
         ],
         "progress_category": "library",
-        "src_dir": "src/static",
+        "src_dir": "src/AUS/static" if use_aus_profile else "src/static",
         "objects": [
             Object(Matching, "Famicom/ks_nes_core.cpp"),
             Object(Matching, "Famicom/ks_nes_draw.cpp"),
@@ -843,15 +1180,15 @@ config.libs = [
     },
     {
         "lib": "MSL_C.PPCEABI.bare.H",
-        "mw_version": "GC/1.3",
-        "cflags": [*cflags_runtime, "-inline auto,deferred", "-use_lmw_stmw on", "-char signed", "-fp_contract on", "-str pool,readonly"],
+        "mw_version": "GC/2.6" if use_aus_profile else "GC/1.3",
+        "cflags": cflags_mwcc26 if use_aus_profile else [*cflags_runtime, "-inline auto,deferred", "-use_lmw_stmw on", "-char signed", "-fp_contract on", "-str pool,readonly"],
         "progress_category": "sdk",
-        "src_dir": "src/static",
-        "objects": [
+        "src_dir": mwcc26_src_dir if use_aus_profile else "src/static",
+        "objects": msl26_objects if use_aus_profile else [
             Object(Matching, "MSL_C.PPCEABI.bare.H/abort_exit.c"),
             Object(Matching, "MSL_C.PPCEABI.bare.H/ansi_files.c"),
             Object(Matching, "MSL_C.PPCEABI.bare.H/ansi_fp.c"),
-            Object(MatchingFor("GAFE01_00"), "MSL_C.PPCEABI.bare.H/arith.c"),
+            Object(Matching, "MSL_C.PPCEABI.bare.H/arith.c"),
             Object(Matching, "MSL_C.PPCEABI.bare.H/buffer_io.c"),
             Object(Matching, "MSL_C.PPCEABI.bare.H/ctype.c"),
             Object(Matching, "MSL_C.PPCEABI.bare.H/direct_io.c"),
@@ -890,11 +1227,11 @@ config.libs = [
     },
     {
         "lib": "Runtime.PPCEABI.H",
-        "mw_version": config.linker_version,
-        "cflags": [*cflags_runtime, "-inline auto,deferred", "-use_lmw_stmw on", "-char signed", "-fp_contract on"],
+        "mw_version": "GC/2.6" if use_aus_profile else config.linker_version,
+        "cflags": cflags_mwcc26 if use_aus_profile else [*cflags_runtime, "-inline auto,deferred", "-use_lmw_stmw on", "-char signed", "-fp_contract on"],
         "progress_category": "sdk",
-        "src_dir": "src/static",
-        "objects": [
+        "src_dir": mwcc26_src_dir if use_aus_profile else "src/static",
+        "objects": runtime26_objects if use_aus_profile else [
             Object(Matching, "Runtime.PPCEABI.H/__init_cpp_exceptions.cpp"),
             Object(Matching, "Runtime.PPCEABI.H/__mem.c"),
             Object(Matching, "Runtime.PPCEABI.H/__va_arg.c"),
@@ -908,8 +1245,8 @@ config.libs = [
     },
     {
         "lib": "TRK_MINNOW_DOLPHIN",
-        "mw_version": "GC/1.3",
-        "cflags": [
+        "mw_version": "GC/2.6" if use_aus_profile else "GC/1.3",
+        "cflags": cflags_trk26 if use_aus_profile else [
             *cflags_static,
             "-O4,p",
             "-sdata 0",
@@ -920,8 +1257,8 @@ config.libs = [
             "-use_lmw_stmw on"
         ],
         "progress_category": "sdk",
-        "src_dir": "src/static",
-        "objects": [
+        "src_dir": f"{trk26_root}/src" if use_aus_profile else "src/static",
+        "objects": trk26_objects if use_aus_profile else [
             Object(Matching, "TRK_MINNOW_DOLPHIN/__exception.s"),
             Object(Matching, "TRK_MINNOW_DOLPHIN/dispatch.c"),
             Object(Matching, "TRK_MINNOW_DOLPHIN/dolphin_trk.c"),
@@ -952,12 +1289,12 @@ config.libs = [
         "foresta",
         [
             Object(Matching, "audio.c"),
-            Object(MatchingFor("GAFE01_00"), "c_keyframe.c"),
+            Object(Matching, "c_keyframe.c"),
             Object(Matching, "ev_cherry_manager.c"),
             Object(Matching, "evw_anime.c"),
             Object(Matching, "executor.c"),
             Object(Matching, "f_furniture.c"),
-            Object(MatchingFor("GAFE01_00"), "famicom_emu.c"),
+            Object(Matching, "famicom_emu.c"),
             Object(Matching, "first_game.c"),
             Object(Matching, "game.c"),
             Object(Matching, "gamealloc.c"),
@@ -1069,7 +1406,7 @@ config.libs = [
             Object(Matching, "actor/ac_museum_picture.c"),
             Object(Matching, "actor/ac_my_house.c"),
             Object(Matching, "actor/ac_my_indoor.c"),
-            Object(MatchingFor("GAFE01_00"), "actor/ac_my_room.c"),
+            Object(Matching, "actor/ac_my_room.c"),
             Object(Matching, "actor/ac_nameplate.c"),
             Object(Matching, "actor/ac_needlework_indoor.c"),
             Object(Matching, "actor/ac_needlework_shop.c"),
@@ -1121,7 +1458,7 @@ config.libs = [
             Object(Matching, "actor/ac_tunahiki_control.c"),
             Object(Matching, "actor/ac_turi.c"),
             Object(Matching, "actor/ac_uki.c"),
-            Object(MatchingFor("GAFE01_00"), "actor/ac_weather.c"),
+            Object(Matching, "actor/ac_weather.c"),
             Object(Matching, "actor/ac_weather_fine.c"),
             Object(Matching, "actor/ac_weather_leaf.c"),
             Object(Matching, "actor/ac_weather_rain.c"),
@@ -1165,7 +1502,7 @@ config.libs = [
             Object(Matching, "actor/npc/ac_npc_mamedanuki.c"),
             Object(Matching, "actor/npc/ac_npc_mask_cat.c"),
             Object(Matching, "actor/npc/ac_npc_mask_cat2.c"),
-            Object(MatchingFor("GAFE01_00"), "actor/npc/ac_npc_needlework.c"),
+            Object(Matching, "actor/npc/ac_npc_needlework.c"),
             Object(Matching, "actor/npc/ac_npc_p_sel.c"),
             Object(Matching, "actor/npc/ac_npc_p_sel2.c"),
             Object(Matching, "actor/npc/ac_npc_police.c"),
@@ -1258,12 +1595,12 @@ config.libs = [
     Rel(
         "bg_item",
         [
-            Object(MatchingFor("GAFE01_00"), "bg_item/bg_cherry_item.c"),
-            Object(MatchingFor("GAFE01_00"), "bg_item/bg_item.c"),
+            Object(Matching, "bg_item/bg_cherry_item.c"),
+            Object(Matching, "bg_item/bg_item.c"),
             Object(Matching, "bg_item/bg_police_item.c"),
             Object(Matching, "bg_item/bg_post_item.c"),
-            Object(MatchingFor("GAFE01_00"), "bg_item/bg_winter_item.c"),
-            Object(MatchingFor("GAFE01_00"), "bg_item/bg_xmas_item.c"),
+            Object(Matching, "bg_item/bg_winter_item.c"),
+            Object(Matching, "bg_item/bg_xmas_item.c"),
         ],
     ),
     Rel(
@@ -1409,7 +1746,7 @@ config.libs = [
             Object(Matching, "game/m_actor_shadow.c"),
             Object(Matching, "game/m_address_ovl.c"),
             Object(Matching, "game/m_all_grow.c"),
-            Object(MatchingFor("GAFE01_00"), "game/m_all_grow_ovl.c"),
+            Object(Matching, "game/m_all_grow_ovl.c"),
             Object(Matching, "game/m_bank_ovl.c"),
             Object(Matching, "game/m_banti.c"),
             Object(Matching, "game/m_bg_item.c"),
@@ -1420,7 +1757,7 @@ config.libs = [
             Object(Matching, "game/m_calendar.c"),
             Object(Matching, "game/m_calendar_ovl.c"),
             Object(Matching, "game/m_camera2.c"),
-            Object(MatchingFor("GAFE01_00"), "game/m_card.c"),
+            Object(Matching, "game/m_card.c"),
             Object(Matching, "game/m_catalog_ovl.c"),
             Object(Matching, "game/m_choice.c"),
             Object(Matching, "game/m_clip.c"),
@@ -1438,7 +1775,7 @@ config.libs = [
             Object(Matching, "game/m_cpwarning_ovl.c"),
             Object(Matching, "game/m_debug.c"),
             Object(Matching, "game/m_debug_display.c"),
-            Object(MatchingFor("GAFE01_00"), "game/m_debug_hayakawa.c"),
+            Object(Matching, "game/m_debug_hayakawa.c"),
             Object(Matching, "game/m_debug_mode.c"),
             Object(Matching, "game/m_demo.c"),
             Object(Matching, "game/m_design_ovl.c"),
@@ -1447,7 +1784,7 @@ config.libs = [
             Object(Matching, "game/m_eappli.c"),
             Object(Matching, "game/m_editEndChk_ovl.c"),
             Object(Matching, "game/m_editor_ovl.c"),
-            Object(MatchingFor("GAFE01_00"), "game/m_event.c"),
+            Object(Matching, "game/m_event.c"),
             Object(Matching, "game/m_event_map_npc.c"),
             Object(Matching, "game/m_fbdemo.c"),
             Object(Matching, "game/m_fbdemo_fade.c"),
@@ -1455,7 +1792,7 @@ config.libs = [
             Object(Matching, "game/m_fbdemo_wipe1.c"),
             Object(Matching, "game/m_field_assessment.c"),
             Object(Matching, "game/m_field_info.c"),
-            Object(MatchingFor("GAFE01_00"), "game/m_field_make.c"),
+            Object(Matching, "game/m_field_make.c"),
             Object(Matching, "game/m_fishrecord.c"),
             Object(Matching, "game/m_flashrom.c"),
             Object(Matching, "game/m_font.c"),
@@ -1472,10 +1809,10 @@ config.libs = [
             Object(Matching, "game/m_huusui_room.c"),
             Object(Matching, "game/m_huusui_room_ovl.c"),
             Object(Matching, "game/m_inventory_ovl.c"),
-            Object(MatchingFor("GAFE01_00"), "game/m_island.c"),
+            Object(Matching, "game/m_island.c"),
             Object(Matching, "game/m_item_name.c"),
             Object(Matching, "game/m_kabu_manager.c"),
-            Object(MatchingFor("GAFE01_00"), "game/m_kankyo.c"),
+            Object(Matching, "game/m_kankyo.c"),
             Object(Matching, "game/m_land.c"),
             Object(Matching, "game/m_ledit_ovl.c"),
             Object(Matching, "game/m_lib.c"),
@@ -1483,7 +1820,7 @@ config.libs = [
             Object(Matching, "game/m_mail.c"),
             Object(Matching, "game/m_mail_check.c"),
             Object(Matching, "game/m_mail_check_ovl.c"),
-            Object(MatchingFor("GAFE01_00"), "game/m_mail_password_check.c"),
+            Object(Matching, "game/m_mail_password_check.c"),
             Object(Matching, "game/m_mailbox_ovl.c"),
             Object(Matching, "game/m_malloc.c"),
             Object(Matching, "game/m_map_ovl.c"),
@@ -1535,7 +1872,7 @@ config.libs = [
             Object(Matching, "game/m_string.c"),
             Object(Matching, "game/m_submenu.c"),
             Object(Matching, "game/m_submenu_ovl.c"),
-            Object(MatchingFor("GAFE01_00"), "game/m_tag_ovl.c"),
+            Object(Matching, "game/m_tag_ovl.c"),
             Object(Matching, "game/m_time.c"),
             Object(Matching, "game/m_timeIn_ovl.c"),
             Object(Matching, "game/m_titledemo.c"),
@@ -3591,15 +3928,19 @@ config.libs = [
             Object(Matching, "data/model/crw_zinnia2.c"),
             Object(Matching, "data/model/log_win_logo3_tex.c"),
             Object(Matching, "data/model/log_win_logo4_tex.c"),
-            Object(Matching, "data/model/log_win_nintendo1_tex.c"),
-            Object(Matching, "data/model/log_win_nintendo2_tex.c"),
-            Object(Matching, "data/model/log_win_nintendo3_tex.c"),
-            Object(Matching, "data/model/cKF_ba_r_logo_us_animal.c"),
-            Object(Matching, "data/model/logo_us_animal.c"),
+            *([
+                Object(Matching, "data/model/logo_nin_copy.c"),
+            ] if use_aus_profile else [
+                Object(Matching, "data/model/log_win_nintendo1_tex.c"),
+                Object(Matching, "data/model/log_win_nintendo2_tex.c"),
+                Object(Matching, "data/model/log_win_nintendo3_tex.c"),
+            ]),
+            Object(Matching, "data/model/cKF_ba_r_logo_us_animal.c", src_dir="src/AUS" if use_aus_profile else None),
+            Object(Matching, "data/model/logo_us_animal.c", src_dir="src/AUS" if use_aus_profile else None),
             Object(Matching, "data/model/logo_us_back.c"),
-            Object(Matching, "data/model/cKF_ba_r_logo_us_cros.c"),
+            Object(Matching, "data/model/cKF_ba_r_logo_us_cros.c", src_dir="src/AUS" if use_aus_profile else None),
             Object(Matching, "data/model/logo_us_cros.c"),
-            Object(Matching, "data/model/cKF_ba_r_logo_us_sing.c"),
+            Object(Matching, "data/model/cKF_ba_r_logo_us_sing.c", src_dir="src/AUS" if use_aus_profile else None),
             Object(Matching, "data/model/logo_us_sing.c"),
             Object(Matching, "data/model/logo_us_tm.c"),
             Object(Matching, "data/model/cKF_ba_r_obj_romtrain_door.c"),
@@ -4978,9 +5319,9 @@ config.libs = [
             Object(Matching, "data/model/int_yos_flamingo2.c",),
             Object(Matching, "data/model/int_yos_gnome.c",),
             Object(Matching, "data/model/int_yos_kflag.c",),
-            Object(Matching, "data/model/int_yos_luigi.c",),
+            Object(Matching, "data/model/int_yos_luigi.c", src_dir="src/AUS" if use_aus_profile else None),
             Object(Matching, "data/model/int_yos_mailbox.c",),
-            Object(Matching, "data/model/int_yos_mario.c",),
+            Object(Matching, "data/model/int_yos_mario.c", src_dir="src/AUS" if use_aus_profile else None),
             Object(Matching, "data/model/int_yos_pbstove.c",),
             Object(Matching, "data/model/int_yos_terrace.c",),
             Object(Matching, "data/model/int_yos_turkey_mirror.c",),
@@ -5001,6 +5342,29 @@ config.libs = [
         ],
     },
 ]
+
+# PAL shares the Australian library profiles, with US fallback for absent sources.
+# Only boot has passed PAL code/data and linked-layout verification.
+if is_pal:
+    from tools.pal import configure_sources
+
+    configure_sources(config)
+    config.reconfig_deps = [*(config.reconfig_deps or []), Path("tools/pal.py")]
+
+if args.fast_mwcc:
+    # These f1 builds perform UTF-8 to Shift JIS conversion internally.
+    # Keep the original linker and any libraries requiring older compilers.
+    fast_mwcc_versions = {"GC/1.3.2": "GC/1.3.2f1", "GC/2.6": "GC/2.6f1"}
+    fast_mwcc_used = False
+    for lib in config.libs:
+        for obj in lib["objects"]:
+            mw_version = obj.options.get("mw_version") or lib.get("mw_version") or config.linker_version
+            if mw_version in fast_mwcc_versions:
+                obj.options["mw_version"] = fast_mwcc_versions[mw_version]
+                obj.options["shift_jis"] = False
+                fast_mwcc_used = True
+    if fast_mwcc_used and config.compilers_path is None:
+        config.compilers_path = config.build_dir / config.version / "compilers"
 
 config.add_objects = {
     # module_id => object names
@@ -5038,8 +5402,34 @@ config.custom_build_rules = [
 ]
 config.custom_build_steps = {}
 
+# Australia's REL keeps the asset objects combined as dataobject.obj. Rebuild
+# and link that object, using the individual asset order recorded by US.
+if is_aus:
+    # Australia's boot assets are also combined into a single original object.
+    config.objdiff_partial_links["bootdata.obj"] = [
+        "bootdata/gam_win1.c",
+        "bootdata/gam_win2.c",
+        "bootdata/gam_win3.c",
+        "bootdata/logo_nin.c",
+    ]
+    dataobject_lib = next(lib for lib in config.libs if lib["lib"] == "dataobject")
+    dataobject_splits = Path("config/GAFE01_00/foresta/splits.txt")
+    dataobject_order = {
+        name: index
+        for index, name in enumerate(
+            re.findall(r"^([^\s][^:]*):", dataobject_splits.read_text(), re.MULTILINE)
+        )
+    }
+    dataobject_order["data/model/logo_nin_copy.c"] = dataobject_order["data/model/log_win_nintendo1_tex.c"]
+    config.objdiff_partial_links["dataobject.obj"] = sorted(
+        [obj.name for obj in dataobject_lib["objects"]],
+        key=lambda name: dataobject_order.get(name, len(dataobject_order)),
+    )
+    dataobject_lib["objects"].append(Object(Matching, "dataobject.obj"))
+    config.reconfig_deps = [*(config.reconfig_deps or []), dataobject_splits]
+
 # Grab the specific GameID so we can format our strings properly
-version = VERSIONS[version_num]
+version = config.version
 out_dir = config.build_dir / version
 
 

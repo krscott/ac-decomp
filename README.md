@@ -19,6 +19,8 @@ This repository does **not** contain any game assets or assembly whatsoever. An 
 Supported versions:
 
 - `GAFE01_00`: Rev 0 (USA)
+- `GAFU01_00`: Rev 0 (Australia)
+- `GAFP01_00`: Rev 0 (PAL - en, es, fr, it, de)
 
 A decompilation of the original N64 version of the game is being worked on [here](https://github.com/zeldaret/af).
 
@@ -116,6 +118,43 @@ Building
   ```
 
   To use a version other than `GAFE01_00` (USA), specify it with `--version`.
+
+  Stock compilers with the external SJIS wrapper are the default. To use optimized
+  GC 1.3.2f1 or 2.6f1 with built-in SJIS conversion, add `--fast-mwcc`, for example
+  `python configure.py --version GAFE01_00 --fast-mwcc` for US or
+  `python configure.py --version GAFU01_00 --fast-mwcc` for Australia.
+  This uses the compiler set in `build/<version>/compilers` (including `GC/1.3.2f1`
+  or `GC/2.6f1`), or the directory specified by `--compilers`.
+  Other compiler versions are unaffected.
+  Omit `--fast-mwcc` when configuring to return to stock.
+  The f1 compiler builds are unreleased modifications,
+  so most users should stick to stock compilers.
+
+  PAL has five language targets. Extract each language TGC into
+  `orig/GAFP01_00_en`, `orig/GAFP01_00_fr`, `orig/GAFP01_00_de`,
+  `orig/GAFP01_00_it`, or `orig/GAFP01_00_es`, then configure with:
+
+  ```sh
+  python configure.py --version GAFP01_00 --language en
+  ```
+
+  `--version GAFP01_00_en` selects the same target. Replace `en` with `fr`,
+  `de`, `it`, or `es` for the other languages. All PAL targets use `VERSION=2`
+  and their corresponding `GAME_LANGUAGE` value. Each has separate build outputs,
+  symbols, splits, progress, and hashes for its DOL and four RELs (`foresta`,
+  `forestd`, `foresti`, and `foresto`). Matching PAL sources are shared across
+  languages; unmatched units still use original split objects. TGC rebuilding
+  is not included.
+
+  PAL comparison targets prefer Australian sources, falling back to shared US
+  sources. The asset RELs have individual source splits and module-specific
+  extraction directories. Sources that still need a PAL port are listed in
+  `tools/pal.py`; their source paths remain recorded, while comparisons and
+  `all_source` wait until they compile. Only verified PAL objects are linked.
+
+  PAL source and header overrides mirror the base paths under `src/PAL/`
+  and `include/PAL/`. PAL include directories are searched before the shared
+  Australian/US directories for every PAL object.
 
 - Build:
 

@@ -12,13 +12,82 @@ fill_gaps: false
 ldscript_template: config/GAFU01_00/ldscript.tpl
 
 block_relocations:
-# emu64
-- source: 0x8004D784
-- source: 0x8004D788
+# Texture pixels mistaken for pointers.
+# dvd_keikoku_moji1_2_tex
+- source: 0x800BB954
+# dvd_keikoku_moji4_tex
+- source: 0x800BEBCC
+# dvd_keikoku_moji6_new1_tex
+- source: 0x800C0ECC
+- source: 0x800C0ED0
+- source: 0x800C0ED4
+- source: 0x800C0ED8
+# dvd_keikoku_moji8_tex
+- source: 0x800C20EC
+# dvd_keikoku_moji10_tex
+- source: 0x800C222C
+- source: 0x800C2230
+- source: 0x800C2234
+- source: 0x800C2238
+# dvd_keikoku_moji11_tex
+- source: 0x800C282C
+# bootdata/gam_win1.c: gam_win_moji1_tex
+- source: 0x800C36F8
+# bootdata/gam_win2.c: gam_win_moji3_tex
+- source: 0x800C5AB8
+# bootdata/gam_win3.c: gam_win_moji3_tex
+- source: 0x800C7DD8
+# nintendo_hi_0
+- source: 0x800D1A20
+# Pixel word 0x8020F025 mistaken for texture_buffer_data + 0x5165.
+- source: 0x800D3538
 # jaudio_NES/dspboot.o
 - source: 0x800DF5D8
+# ksNesPaletteNormal: RGB5A3 color pairs mistaken for code pointers.
+- source: 0x800E2B6C
+- source: 0x800E2B8C
+- source: 0x800E2BAC
+- source: 0x800E2BCC
+# Packed NES tag bytes mistaken for pointers.
+# tags_table_excite_bike
+- source: 0x800E42A4
+# tags_table_excite_bike_design
+- source: 0x800E4390
+# tags_table_external_disksystem_default
+- source: 0x800E4678
 
 add_relocations:
+# texture_cache_select: linker-defined texture-cache address bounds.
+- source: .text:0x8004D784
+  type: ha
+  target: _f_rodata
+- source: .text:0x8004D788
+  type: l
+  target: _f_rodata
+- source: .text:0x8004D794
+  type: ha
+  target: _e_data
+- source: .text:0x8004D798
+  type: l
+  target: _e_data
+
+# MetroTRK stack and reset-vector references.
+- source: .text:0x800B1348
+  type: hi
+  target: _db_stack_addr
+- source: .text:0x800B134C
+  type: l
+  target: _db_stack_addr
+- source: .text:0x800B13DC
+  type: hi
+  target: _db_stack_addr
+- source: .text:0x800B13E0
+  type: l
+  target: _db_stack_addr
+- source: .init:0x800036E4
+  type: rel24
+  target: __TRK_reset
+
 # OS.c
 - source: .init:0x80003324
   type: hi
@@ -45,19 +114,33 @@ add_relocations:
   type: l
   target: __ArenaHi
 
+# OSExceptionInit: the interrupt-vector end aliases the debug jump start.
+- source: .text:0x8007ED14
+  type: ha
+  target: __OSDBINTEND
+- source: .text:0x8007ED18
+  type: l
+  target: __OSDBINTEND
+- source: .text:0x8007ED4C
+  type: ha
+  target: __OSDBJUMPSTART
+- source: .text:0x8007ED54
+  type: l
+  target: __OSDBJUMPSTART
+
 # OSThread.c
-# - source: .text:0x8007DC18
-#   type: ha
-#   target: _stack_addr
-# - source: .text:0x8007DC1C
-#   type: l
-#   target: _stack_addr
-# - source: .text:0x8007DC20
-#   type: ha
-#   target: _stack_end
-# - source: .text:0x8007DC28
-#   type: l
-#   target: _stack_end
+- source: .text:0x80084484
+  type: ha
+  target: _stack_addr
+- source: .text:0x80084488
+  type: l
+  target: _stack_addr
+- source: .text:0x8008448C
+  type: ha
+  target: _stack_end
+- source: .text:0x80084494
+  type: l
+  target: _stack_end
 
 # emu64
 # - source: .text:0x8004F4F4 # setup_texture_tile (inlined texture_cache_select)
@@ -31358,7 +31441,7 @@ modules:
     header_type: none
     custom_type: vtx
 
-  - symbol: obj_shop_net2_pal!.data:0x00399880
+  - symbol: obj_shop_net2_pal!.data:0x00399CC0
     binary: assets/obj_shop_net2/obj_shop_net2_pal.bin
     header: assets/obj_shop_net2/obj_shop_net2_pal.inc
     header_type: none
@@ -44173,7 +44256,7 @@ modules:
 
   - symbol: obj_e_mikanbox_v
     binary: assets/obj_e_mikanbox_v.bin
-    header: assets/obj_e_mikanbox_v.inc
+    header: assets/obj_e_mikanbox/obj_e_mikanbox_v.inc
     header_type: none
     custom_type: vtx
 
@@ -49498,7 +49581,7 @@ modules:
     header_type: none
     custom_type: vtx
 
-  - symbol: ef_ase01_0!.data:0x0065FF80
+  - symbol: ef_ase01_0!.data:0x00660120
     binary: assets/ef_ase02_00/ef_ase01_0.bin
     header: assets/ef_ase02_00/ef_ase01_0.inc
     header_type: raw

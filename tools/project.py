@@ -60,6 +60,7 @@ class Object:
             "extra_clang_flags": [],
             "lib": None,
             "mw_version": None,
+            "objdiff": None,
             "progress_category": None,
             "scratch_preset_id": None,
             "shift_jis": None,
@@ -92,6 +93,7 @@ class Object:
         set_default("asm_dir", config.asm_dir)
         set_default("extab_padding", None)
         set_default("mw_version", config.linker_version)
+        set_default("objdiff", True)
         set_default("scratch_preset_id", config.scratch_preset_id)
         set_default("shift_jis", config.shift_jis)
         set_default("src_dir", config.src_dir)
@@ -186,6 +188,8 @@ class ProjectConfig:
         self.custom_build_steps: Optional[Dict[str, List[Dict[str, Any]]]] = (
             None  # Custom build steps, types are ["pre-compile", "post-compile", "post-link", "post-build"]
         )
+        # Rebuild combined target objects; a matching combined Object enables game linking.
+        self.objdiff_partial_links: Dict[str, List[str]] = {}
         self.generate_compile_commands: bool = (
             True  # Generate compile_commands.json for clangd
         )
@@ -441,6 +445,9 @@ def generate_build_ninja(
     out = io.StringIO()
     n = ninja_syntax.Writer(out)
     n.variable("ninja_required_version", "1.3")
+    # Compaction drops dependency records for outputs absent from the active
+    # graph. Keep each version's Ninja logs separate when switching versions.
+    n.variable("builddir", config.out_path())
     n.newline()
 
     configure_script = Path(os.path.relpath(os.path.abspath(sys.argv[0])))
@@ -475,6 +482,7 @@ def generate_build_ninja(
         name="download_tool",
         command=f"$python {download_tool} $tool $out --tag $tag",
         description="TOOL $out",
+        restat=True,
     )
 
     decompctx = config.tools_dir / "decompctx.py"
@@ -608,10 +616,19 @@ def generate_build_ninja(
         )
     wrapper_cmd = f"{wrapper} " if wrapper else ""
 
+    # Archive directories change when tools are installed or switched. Check
+    # their actual executables with restat so a directory timestamp alone does
+    # not invalidate every object, while changed executables still do.
+    n.rule(
+        name="tool_file",
+        command='$python -c "import os, sys; assert os.path.isfile(sys.argv[1]), sys.argv[1]" $out',
+        description="CHECK TOOL $out",
+        restat=True,
+    )
+    n.newline()
+
     compilers = config.compilers()
-    compilers_implicit: Optional[Path] = None
     if config.compilers_path is None and config.compilers_tag is not None:
-        compilers_implicit = compilers
         n.build(
             outputs=compilers,
             rule="download_tool",
@@ -621,6 +638,14 @@ def generate_build_ninja(
                 "tag": config.compilers_tag,
             },
         )
+        compiler_files = {
+            compilers / version / "mwcceppc.exe"
+            for obj in objects.values()
+            if (version := obj.options["mw_version"]) is not None
+        }
+        compiler_files.add(compilers / str(config.linker_version) / "mwldeppc.exe")
+        for compiler_file in sorted(compiler_files):
+            n.build(outputs=compiler_file, rule="tool_file", inputs=compilers)
 
     binutils_implicit = None
     if config.binutils_path:
@@ -661,7 +686,7 @@ def generate_build_ninja(
     # MWCC
     mwcc = compiler_path / "mwcceppc.exe"
     mwcc_cmd = f"{wrapper_cmd}{mwcc} $cflags -MMD -c $in -o $basedir"
-    mwcc_implicit: List[Optional[Path]] = [compilers_implicit or mwcc, wrapper_implicit]
+    mwcc_implicit: List[Optional[Path]] = [mwcc, wrapper_implicit]
 
     # MWCC with UTF-8 to Shift JIS wrapper
     mwcc_sjis_cmd = f"{wrapper_cmd}{sjiswrap} {mwcc} $cflags -MMD -c $in -o $basedir"
@@ -676,14 +701,16 @@ def generate_build_ninja(
     # MWLD
     mwld = compiler_path / "mwldeppc.exe"
     mwld_cmd = f"{wrapper_cmd}{mwld} $ldflags -o $out @$out.rsp"
-    mwld_implicit: List[Optional[Path]] = [compilers_implicit or mwld, wrapper_implicit]
+    mwld_implicit: List[Optional[Path]] = [mwld, wrapper_implicit]
 
     # GNU as
     gnu_as = binutils / f"powerpc-eabi-as{EXE}"
+    if binutils_implicit is not None:
+        n.build(outputs=gnu_as, rule="tool_file", inputs=binutils_implicit)
     gnu_as_cmd = (
         f"{CHAIN}{gnu_as} $asflags -o $out $in" + f" && {dtk} elf fixup $out $out"
     )
-    gnu_as_implicit = [binutils_implicit or gnu_as, dtk]
+    gnu_as_implicit = [gnu_as, dtk]
     # As a workaround for https://github.com/encounter/dtk-template/issues/51
     # include macros.inc directly as an implicit dependency
     gnu_as_implicit.append(build_path / "include" / "macros.inc")
@@ -714,6 +741,14 @@ def generate_build_ninja(
         name="elf2dol",
         command=f"{dtk} elf2dol $in $out",
         description="DOL $out",
+    )
+    n.newline()
+
+    copy_object = config.tools_dir / "copy_object.py"
+    n.rule(
+        name="copy_object",
+        command=f"$python {copy_object} $in $out",
+        description="COPY $out",
     )
     n.newline()
 
@@ -953,11 +988,18 @@ def generate_build_ninja(
             lib_name = obj.options["lib"]
             build_rule = "mwcc"
             build_implcit = mwcc_implicit
+            # MWCC emits no dependency file when -o names a renamed object.
+            # Compile under the source stem in a TU-specific directory instead.
+            compile_obj_path = obj.src_obj_path
+            if src_path.stem != obj.src_obj_path.stem:
+                compile_obj_path = (
+                    obj.src_obj_path.with_suffix("") / src_path.with_suffix(".o").name
+                )
             variables = {
                 "mw_version": Path(obj.options["mw_version"]),
                 "cflags": cflags_str,
-                "basedir": os.path.dirname(obj.src_obj_path),
-                "basefile": obj.src_obj_path.with_suffix(""),
+                "basedir": compile_obj_path.parent,
+                "basefile": compile_obj_path.with_suffix(""),
             }
 
             if obj.options["shift_jis"] and obj.options["extab_padding"] is not None:
@@ -971,15 +1013,25 @@ def generate_build_ninja(
                 build_rule = "mwcc_extab"
                 build_implcit = mwcc_extab_implicit
                 variables["extab_padding"] = "".join(f"{i:02x}" for i in obj.options["extab_padding"])
+            if obj.options["mw_version"] == "GC/1.3.2f1":
+                # The source-backed driver replacements live in this DLL.
+                build_implcit = [*build_implcit, compilers / "GC/1.3.2f1/lmgr326b.dll"]
             n.comment(f"{obj.name}: {lib_name} (linked {obj.completed})")
             n.build(
-                outputs=obj.src_obj_path,
+                outputs=compile_obj_path,
                 rule=build_rule,
                 inputs=src_path,
                 variables=variables,
                 implicit=build_implcit,
                 order_only="pre-compile",
             )
+            if compile_obj_path != obj.src_obj_path:
+                n.build(
+                    outputs=obj.src_obj_path,
+                    rule="copy_object",
+                    inputs=compile_obj_path,
+                    implicit=copy_object,
+                )
 
             # Add ctx build rule
             if obj.ctx_path is not None:
@@ -1042,6 +1094,30 @@ def generate_build_ninja(
         def add_unit(build_obj: BuildConfigUnit, link_step: LinkStep):
             obj_path, obj_name = build_obj["object"], build_obj["name"]
             obj = objects.get(obj_name)
+            if obj_name in config.objdiff_partial_links:
+                partial_path = build_path / "src" / Path(obj_name).with_suffix(".o")
+                if partial_path not in source_added:
+                    inputs = []
+                    for input_name in config.objdiff_partial_links[obj_name]:
+                        input_obj = objects[input_name]
+                        if input_obj.src_path is None or not input_obj.src_path.is_file():
+                            sys.exit(f"Missing partial-link source: {input_name}")
+                        inputs.append(c_build(input_obj, input_obj.src_path))
+                    n.build(
+                        outputs=partial_path,
+                        rule="link",
+                        inputs=inputs,
+                        implicit=mwld_implicit,
+                        variables={"ldflags": "$ldflags -sdata 0 -sdata2 0 -r"},
+                        order_only="post-compile",
+                    )
+                    source_added.add(partial_path)
+                    source_inputs.append(partial_path)
+                if obj is not None and obj.completed:
+                    link_step.add(partial_path)
+                elif obj_path is not None:
+                    link_step.add(Path(obj_path))
+                return
             if obj is None:
                 if config.warn_missing_config and not build_obj["autogenerated"]:
                     print(f"Missing configuration for {obj_name}")
@@ -1225,13 +1301,14 @@ def generate_build_ninja(
                 },
                 order_only="post-link",
             )
-            n.build(
-                outputs=rel_compressed_outputs,
-                rule="compressrel",
-                inputs=rel_outputs,
-                implicit=[dtk],
-                order_only="post-link",
-            )
+            for rel_output, compressed_output in zip(rel_outputs, rel_compressed_outputs):
+                n.build(
+                    outputs=compressed_output,
+                    rule="compressrel",
+                    inputs=rel_output,
+                    implicit=[dtk],
+                    order_only="post-link",
+                )
             n.newline()
 
         # Add all build steps needed post-build (re-building archives and such)
@@ -1512,19 +1589,29 @@ def generate_objdiff_config(
         "min_version": "2.0.0-beta.5",
         "custom_make": ninja,
         "build_target": False,
+        # Watch project inputs, not generated headers or compiler experiments.
         "watch_patterns": [
-            "*.c",
-            "*.cp",
-            "*.cpp",
-            "*.h",
-            "*.hpp",
-            "*.inc",
-            "*.py",
-            "*.yml",
-            "*.txt",
-            "*.json",
-            "*.c_inc",
-            "*.cc",
+            "src/**/*",
+            "include/**/*",
+            "config/**/*",
+            "tools/**/*.py",
+            "assets/**/*",
+            "configure.py",
+        ],
+        "ignore_patterns": [
+            "build",
+            "build/**/*",
+            "temp",
+            "temp/**/*",
+            "orig",
+            "orig/**/*",
+            ".git",
+            ".git/**/*",
+            ".cache",
+            ".cache/**/*",
+            ".tmp",
+            ".tmp/**/*",
+            "**/__pycache__/**/*",
         ],
         "units": [],
         "progress_categories": [],
@@ -1540,11 +1627,13 @@ def generate_objdiff_config(
         "GC/1.2.5n": "mwcc_233_163n",
         "GC/1.3": "mwcc_242_53",
         "GC/1.3.2": "mwcc_242_81",
+        "GC/1.3.2f1": "mwcc_242_81",
         "GC/1.3.2r": "mwcc_242_81r",
         "GC/2.0": "mwcc_247_92",
         "GC/2.0p1": "mwcc_247_92p1",
         "GC/2.5": "mwcc_247_105",
         "GC/2.6": "mwcc_247_107",
+        "GC/2.6f1": "mwcc_247_107",
         "GC/2.7": "mwcc_247_108",
         "GC/3.0a3": "mwcc_41_51213",
         "GC/3.0a3.2": "mwcc_41_60126",
@@ -1591,13 +1680,21 @@ def generate_objdiff_config(
             unit_config["symbol_mappings"] = existing_unit.get("symbol_mappings")
 
         obj = objects.get(obj_name)
+        if obj_name in config.objdiff_partial_links:
+            unit_config["base_path"] = config.out_path() / "src" / Path(obj_name).with_suffix(".o")
+            unit_config["metadata"]["complete"] = obj.completed if obj is not None else False
+            unit_config["options"] = {"combineDataSections": True}
+            objdiff_config["units"].append(unit_config)
+            return
         if obj is None:
             objdiff_config["units"].append(unit_config)
             return
 
         src_exists = obj.src_path is not None and obj.src_path.exists()
         if src_exists:
-            unit_config["base_path"] = obj.src_obj_path
+            # Mapped sources can remain visible before they are ready to compile.
+            if obj.options["objdiff"]:
+                unit_config["base_path"] = obj.src_obj_path
             unit_config["metadata"]["source_path"] = obj.src_path
 
         # Filter out include directories
