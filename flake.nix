@@ -41,6 +41,8 @@
 
       devShells.x86_64-linux.default = pkgs.mkShell {
         packages = [ pkgs.python3 pkgs.ninja pkgs.just ];
+        # Tells the justfile to use the flake's compilers.
+        AC_DECOMP_NIX_SHELL = "1";
       };
     };
 }

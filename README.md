@@ -83,19 +83,22 @@ nix develop
 
 The shell provides Python, Ninja, and [just](https://github.com/casey/just).
 Run the [building commands](#building) inside this shell, using `just configure`
-in place of `python configure.py` and `just` in place of `ninja`. Your game
-files stay in the ignored `orig/` directory.
+in place of `python configure.py` and `just build` in place of `ninja` (plain
+`just` runs `ninja` with no arguments). Your game files stay in the ignored
+`orig/` directory.
 The flake does not package the game.
 
 `just configure` passes its arguments to `configure.py` and adds `--compilers`
 pointing at the pinned CodeWarrior compilers packaged by the flake, so Ninja
 does not download its own copy. It links them into `build/` under a name that
 carries the compilers version (`config.compilers_tag` in `configure.py`). The
-link keeps the compilers from being garbage collected. After a version change,
-run `just configure` again: the new link name makes Ninja rebuild with the new
-compilers. Then delete the old link. The bundle does not include the f1 builds, so with
-`--fast-mwcc` the recipe leaves out `--compilers`. Other tools still download on
-the first build, so it needs network access.
+link keeps the compilers from being garbage collected, and a version change
+renames it, so Ninja rebuilds with the new compilers. `just build` restores a
+deleted link and stops with a message when the version has changed; re-run
+`just configure` with your configure arguments then. The bundle does not
+include the f1 builds, so with `--fast-mwcc` the recipe leaves out
+`--compilers`. Other tools still download on the first build, so it needs
+network access.
 
 When the flake needs to unpack the bundle, it downloads the archive from
 `files.decomp.dev` unless a matching copy is already in the Nix store. If that
@@ -188,7 +191,8 @@ Building
   ninja
   ```
 
-  With Nix, `just` runs `ninja` and configures first if needed.
+  With Nix, `just build` runs `ninja` with its arguments and configures first if
+  needed.
 
 Diffing
 =======

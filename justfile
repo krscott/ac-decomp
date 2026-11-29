@@ -1,25 +1,34 @@
 set positional-arguments
 
-# Build, configuring first with default options if needed.
+# Run ninja, configuring first with default options if needed.
 build *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    [[ -f build.ninja ]] || just configure
+    if [[ ! -f build.ninja ]]; then
+        "{{just_executable()}}" configure
+    elif [[ -n "${AC_DECOMP_NIX_SHELL:-}" ]] && grep -q 'build/codewarrior-compilers-' build.ninja; then
+        # Restores a deleted link, and catches a compilers version change.
+        link=$(tools/nix-compilers.sh)
+        if ! grep -qF -- "--compilers $link" build.ninja; then
+            printf '%s\n' "The compilers version changed. Re-run \`just configure\` with your configure arguments." >&2
+            exit 1
+        fi
+    fi
     ninja "$@"
 
-# Run configure.py. In the Nix shell, use the Nix-packaged compilers.
+# Run configure.py. In the Nix shell, add the Nix-packaged compilers.
 configure *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    compilers=()
-    # The bundle lacks the f1 builds used by --fast-mwcc.
-    if [[ -n "${IN_NIX_SHELL:-}" && " $* " != *" --fast-mwcc "* ]]; then
-        out=$(nix build .#compilers --no-link --print-out-paths)
-        # The link name carries the compilers version, so a version change
-        # alters every compile command and Ninja rebuilds.
-        name=$(basename "$out")
-        link="build/${name#*-}"
-        nix-store --add-root "$link" --realise "$out" >/dev/null
-        compilers=(--compilers "$link")
+    use_nix=${AC_DECOMP_NIX_SHELL:-}
+    for arg in "$@"; do
+        case $arg in
+            # The bundle lacks the f1 builds used by --fast-mwcc.
+            -h | --help | --compilers | --compilers=* | --fast*) use_nix= ;;
+        esac
+    done
+    if [[ -n $use_nix ]]; then
+        link=$(tools/nix-compilers.sh)
+        set -- --compilers "$link" "$@"
     fi
-    python configure.py "${compilers[@]}" "$@"
+    python configure.py "$@"
