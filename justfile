@@ -16,6 +16,10 @@ build *args:
         if [[ -L build/compilers ]] && ! grep -qF "$(realpath build/compilers)/" build.ninja; then
             # The recorded command is `"<python>" configure.py <args>`.
             cmd=$(ninja -t commands -s build.ninja)
+            if [[ $cmd != \"*\"\ * ]]; then
+                printf 'Unexpected configure command in build.ninja: %s\n' "$cmd" >&2
+                exit 1
+            fi
             sh -c "python ${cmd#\"*\" }"
         fi
     fi

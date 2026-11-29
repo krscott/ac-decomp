@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Link build/compilers to the flake's compilers. The link is a GC root. A build/compilers that is not a symlink is left in place.
+# Link build/compilers to the flake's compilers. The link is a GC root.
+# A build/compilers that is not a symlink is left in place.
 set -euo pipefail
 shopt -s failglob
 cd "$(dirname "$0")/.."

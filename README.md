@@ -98,10 +98,10 @@ download its own copy. The bundle does not include the f1 builds, so with
 the first build, so it needs network access.
 
 `just build` also updates the link when the build was configured in the shell
-with the Nix compilers. When the compilers change, for example with
-a new version (`config.compilers_tag` in `configure.py`) or a nixpkgs update,
-it then reconfigures and Ninja rebuilds with the new compilers. Plain `ninja`
-does not update the link. A build configured outside the shell, without
+with the Nix compilers. When the compilers change, for example with a new
+version (`config.compilers_tag` in `configure.py`) or a nixpkgs update, it then
+reconfigures and Ninja rebuilds with the new compilers. Plain `ninja` does not
+update the link. A build configured outside the shell, without
 `--compilers`, replaces the link with its own download. Entering the shell
 then warns until you remove `build/compilers`.
 

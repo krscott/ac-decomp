@@ -126,9 +126,9 @@ def unlink_symlink(output: Path) -> None:
 def download(url, response, output) -> None:
     if url.endswith(".zip"):
         data = io.BytesIO(response.read())
-        unlink_symlink(output)
         changed = False
         with zipfile.ZipFile(data) as f:
+            unlink_symlink(output)
             for entry in f.infolist():
                 path = Path(entry.filename)
                 if path.anchor or ".." in path.parts:
