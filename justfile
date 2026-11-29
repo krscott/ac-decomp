@@ -7,13 +7,10 @@ build *args:
     shopt -s failglob
     if [[ ! -f build.ninja ]]; then
         "{{just_executable()}}" configure
-    elif [[ -n "${AC_DECOMP_NIX_SHELL:-}" ]] && grep -q '^configure_args = --compilers build/nix/' build.ninja; then
-        # Restores a deleted link, and catches a compilers version change.
-        link=$(tools/nix-compilers.sh)
-        if ! grep -qE "^configure_args = --compilers $link( |\$)" build.ninja; then
-            printf '%s\n' "The compilers version changed. Re-run \`just configure\` with your configure arguments." >&2
-            exit 1
-        fi
+    elif [[ -n "${AC_DECOMP_NIX_SHELL:-}" ]] && grep -qE '^configure_args = --compilers build/compilers( |$)' build.ninja; then
+        # Restores a deleted link, and follows a compilers version change.
+        # The change edits configure.py, so ninja reconfigures and rebuilds.
+        tools/nix-compilers.sh >/dev/null
     fi
     ninja "$@"
 
@@ -37,7 +34,40 @@ configure *args:
         done
     done
     if [[ -n $use_nix ]]; then
-        link=$(tools/nix-compilers.sh)
-        set -- --compilers "$link" "$@"
+        out=$(tools/nix-compilers.sh)
+        if [[ -L build/compilers && $(realpath build/compilers) == "$out" ]]; then
+            set -- --compilers build/compilers "$@"
+        fi
     fi
     python configure.py "$@"
+
+# Add a copy of the pinned compilers archive to the Nix store.
+add-compilers zip:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shopt -s failglob
+    zip=$1
+    if [[ $zip != /* ]]; then
+        zip={{quote(invocation_directory())}}/$zip
+    fi
+    if [[ ! -f $zip || ! -r $zip ]]; then
+        printf 'Cannot read %s.\n' "$1" >&2
+        exit 1
+    fi
+    pin=$(nix eval --no-warn-dirty --raw .#compilers.archive \
+        --apply 'a: "${a.name} ${a.outputHash} ${a.outPath}"')
+    read -r name hash path <<<"$pin"
+    actual=$(nix hash file --type sha256 "$zip")
+    if [[ $actual != "$hash" ]]; then
+        printf '%s\n' \
+            "$1 has hash $actual," \
+            "but flake.nix pins $hash for $name." \
+            "Use an unmodified copy of $name." >&2
+        exit 1
+    fi
+    added=$(nix store add --mode flat --hash-algo sha256 --name "$name" "$zip")
+    if [[ $added != "$path" ]]; then
+        printf 'Added %s, but expected %s.\n' "$added" "$path" >&2
+        exit 1
+    fi
+    printf 'Added %s as %s. Enter the Nix shell again.\n' "$1" "$added"
