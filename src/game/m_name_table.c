@@ -22,7 +22,7 @@ s16 props_profile_table[] = {
     mAc_PROFILE_PSNOWMAN, mAc_PROFILE_PSNOWMAN, mAc_PROFILE_TRAINDOOR, mAc_PROFILE_NAMEPLATE,
 };
 
-u8 npc_looks_table[NPC_NUM + 2] = {
+u8 npc_looks_table[ALL_NPC_NUM] = {
     mNpc_LOOKS_BOY,         mNpc_LOOKS_NANIWA_LADY, mNpc_LOOKS_GIRL,        mNpc_LOOKS_GIRL,
     mNpc_LOOKS_KO_GIRL,     mNpc_LOOKS_GRIM_MAN,    mNpc_LOOKS_KO_GIRL,     mNpc_LOOKS_NANIWA_LADY,
     mNpc_LOOKS_SPORT_MAN,   mNpc_LOOKS_NANIWA_LADY, mNpc_LOOKS_NANIWA_LADY, mNpc_LOOKS_GRIM_MAN,
@@ -82,7 +82,12 @@ u8 npc_looks_table[NPC_NUM + 2] = {
     mNpc_LOOKS_BOY,         mNpc_LOOKS_KO_GIRL,     mNpc_LOOKS_NANIWA_LADY, mNpc_LOOKS_KO_GIRL,
     mNpc_LOOKS_GIRL,        mNpc_LOOKS_BOY,         mNpc_LOOKS_GRIM_MAN,    mNpc_LOOKS_GIRL,
     mNpc_LOOKS_KO_GIRL,     mNpc_LOOKS_SPORT_MAN,   mNpc_LOOKS_NANIWA_LADY, mNpc_LOOKS_BOY,
-    mNpc_LOOKS_BOY,         mNpc_LOOKS_KO_GIRL
+    mNpc_LOOKS_BOY,         mNpc_LOOKS_KO_GIRL,
+#if MOD_VILLAGER_NUM > 0
+#define MOD_SECTION_LOOKS
+#include "mods/villagers.inc"
+#undef MOD_SECTION_LOOKS
+#endif
 };
 
 static u8 item1_0_tableNo[] = {

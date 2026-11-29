@@ -1,4 +1,5 @@
 #include "m_string.h"
+#include "m_mod_villager.h"
 
 #include "m_msg.h"
 #include "jsyswrap.h"
@@ -24,6 +25,15 @@ extern void mString_Load_StringFromRom(u8* dst, int dst_len, int str_no) {
 
     u32 string_data_addr;
     u32 string_size;
+
+#if MOD_VILLAGER_NUM > 0
+    if (str_no >= MOD_CATCHPHRASE_STR_START && str_no < MOD_CATCHPHRASE_STR_START + MOD_VILLAGER_NUM) {
+        mem_clear(dst, dst_len, CHAR_SPACE);
+        bcopy(mod_villager_catchphrase_tbl[str_no - MOD_CATCHPHRASE_STR_START], dst,
+              dst_len < ANIMAL_CATCHPHRASE_LEN ? dst_len : ANIMAL_CATCHPHRASE_LEN);
+        return;
+    }
+#endif
 
     if (str_no >= 0 && str_no < mString_MAX_STR) {
         mString_Get_StringDataAddressAndSize(str_no, &string_data_addr, &string_size);

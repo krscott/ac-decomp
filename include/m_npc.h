@@ -79,6 +79,7 @@ enum {
 };
 
 enum {
+    mNpc_GROW_NEVER = -1, /* never moves in: test villagers in modded builds, unused mod slots */
     mNpc_GROW_STARTER,
     mNpc_GROW_MOVE_IN,
     mNpc_GROW_ISLANDER,

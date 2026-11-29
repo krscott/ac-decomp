@@ -5301,6 +5301,12 @@ extern unsigned char end_1_mouth5_TA_tex_txt[];
 extern unsigned char end_1_mouth6_TA_tex_txt[];
 extern unsigned char end_1_tmem_txt[];
 
+#if MOD_VILLAGER_NUM > 0
+#define MOD_SECTION_EXTERNS
+#include "mods/villagers.inc"
+#undef MOD_SECTION_EXTERNS
+#endif
+
 extern aNPC_draw_data_c npc_draw_data_tbl[] = {
     {
         ACTOR_OBJ_BANK_133,
@@ -15298,6 +15304,11 @@ extern aNPC_draw_data_c npc_draw_data_tbl[] = {
         -1,
         -1,
     },
+#if MOD_VILLAGER_NUM > 0
+#define MOD_SECTION_DRAW
+#include "mods/villagers.inc"
+#undef MOD_SECTION_DRAW
+#endif
     {
         ACTOR_OBJ_BANK_94,
         ACTOR_OBJ_BANK_95,

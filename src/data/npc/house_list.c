@@ -239,5 +239,10 @@ mNpc_NpcHouseData_c npc_house_list[] = {
   { 1, 2, ITM_WALL44, ITM_CARPET44, 0x01e8, 0x01e9 },
   { 2, 1, ITM_WALL39, ITM_CARPET20, 0x01ea, 0x01eb },
   { 1, 2, ITM_WALL39, ITM_CARPET41, 0x0000, 0x0000 },
-  { 1, 2, ITM_WALL03, ITM_CARPET03, 0x0000, 0x0000 }
+  { 1, 2, ITM_WALL03, ITM_CARPET03, 0x0000, 0x0000 },
+#if MOD_VILLAGER_NUM > 0
+#define MOD_SECTION_HOUSE
+#include "mods/villagers.inc"
+#undef MOD_SECTION_HOUSE
+#endif
 };

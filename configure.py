@@ -29,6 +29,7 @@ from tools.project import (
     generate_build,
     is_windows,
 )
+from tools import mods
 
 # Game versions
 DEFAULT_VERSION = 0
@@ -227,6 +228,17 @@ if args.map:
 # Use for any additional files that should cause a re-configure when modified
 config.reconfig_deps = []
 
+# Mods (see mods/README.md) are only built into non-matching builds.
+mods_dir = Path("mods")
+mod_list = mods.scan(mods_dir) if config.non_matching else []
+mod_villager_num = mods.villager_num(mod_list)
+if config.non_matching and mods_dir.is_dir():
+    # Adding or removing a mod changes the folder's entries. Ninja can't
+    # depend on a mod's own files, which fail the build once removed.
+    config.reconfig_deps.append(mods_dir)
+elif not config.non_matching and any(path.is_dir() for path in mods_dir.glob("[!.]*")):
+    print("mods/ is ignored: mods are only built with --non-matching")
+
 # Base flags, common to most GC/Wii games.
 # Generally leave untouched, with overrides added below.
 cflags_base = [
@@ -259,6 +271,7 @@ cflags_base = [
     f"-i build/{config.version}/include",
     f"-DVERSION={version_num}",
     f"-d GAME_LANGUAGE={language_ids[language]}",
+    *([f"-d MOD_VILLAGER_NUM={mod_villager_num}"] if mod_villager_num > 0 else []),
 ]
 
 # Debug flags
@@ -5339,6 +5352,12 @@ config.libs = [
         "cflags": cflags_foresta,
         "objects": [
             # Object(Matching, "src/path/to/my/custom/c_file.c"),
+            *([Object(Matching, "mods/m_mod_villager.c")] if mod_villager_num > 0 else []),
+            *(
+                Object(Matching, source.as_posix(), src_dir=".")
+                for mod in mod_list
+                for source in mod.sources
+            ),
         ],
     },
 ]
@@ -5372,6 +5391,8 @@ config.add_objects = {
     # module_id 1 is foresta.rel
     1: [
         # "src/path/to/my/custom/c_file.c",
+        *(["mods/m_mod_villager.c"] if mod_villager_num > 0 else []),
+        *(source.as_posix() for mod in mod_list for source in mod.sources),
     ],
 }
 
@@ -5431,6 +5452,23 @@ if is_aus:
 # Grab the specific GameID so we can format our strings properly
 version = config.version
 out_dir = config.build_dir / version
+
+# The villager rows that the game's tables include from mods/villagers.inc
+if mod_villager_num > 0:
+    config.custom_build_rules.append(
+        {
+            "name": "mods",
+            "command": f"$python tools/mods.py --villager-num {mod_villager_num} {mods_dir} $out",
+            "description": "MODS $out",
+        }
+    )
+    config.custom_build_steps.setdefault("pre-compile", []).append(
+        {
+            "rule": "mods",
+            "outputs": out_dir / "include" / "mods" / "villagers.inc",
+            "implicit": [Path("tools/mods.py"), *mods.villager_files(mod_list)],
+        }
+    )
 
 
 # This generates the build steps needed for preprocessing

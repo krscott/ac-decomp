@@ -1,4 +1,5 @@
 #include "m_npc.h"
+#include "m_mod_villager.h"
 
 #include "m_font.h"
 #include "m_name_table.h"
@@ -3824,6 +3825,13 @@ extern void mNpc_LoadNpcNameString(u8* dst, u8 name_id) {
     u32 addr;
     u32 ofs;
     u32 base_addr;
+
+#if MOD_VILLAGER_NUM > 0
+    if (dst != NULL && name_id >= MOD_VILLAGER_IDX_START && name_id < MOD_VILLAGER_IDX_START + MOD_VILLAGER_NUM) {
+        bcopy(mod_villager_name_tbl[name_id - MOD_VILLAGER_IDX_START], dst, ANIMAL_NAME_LEN);
+        return;
+    }
+#endif
 
     mem_clear(dma_area, sizeof(dma_area), CHAR_SPACE);
     addr = JW_GetAramAddress(RESOURCE_NPC_NAME_STR_TABLE);
