@@ -7,8 +7,12 @@
     let
       pkgs = import nixpkgs { system = "x86_64-linux"; };
 
-      # Must match config.compilers_tag in configure.py and the README.
-      compilersTag = "20250812";
+      # Read from configure.py so an upstream bump fails the hash check below
+      # instead of silently keeping the old bundle. The README link name and
+      # archive name must match it.
+      compilersTag = builtins.head (builtins.match
+        ".*\nconfig\\.compilers_tag = \"([^\"]+)\"\n.*"
+        (builtins.readFile ./configure.py));
 
       # The proprietary CodeWarrior bundle. The README documents seeding the
       # store with this file name when files.decomp.dev is unreachable.

@@ -95,17 +95,19 @@ python configure.py --compilers build/nix-compilers-20250812
 ```
 
 The link keeps the compilers from being garbage collected and keeps working
-when the flake is updated. Its name carries the compilers version, so when that
-version changes, run both commands with the new name to rebuild with the new
-compilers. The bundle does not include the f1 builds used by `--fast-mwcc`, so
+when the flake is updated. Its name carries the compilers version
+(`config.compilers_tag` in `configure.py`). When that version changes, run both
+commands with the new name to rebuild with the new compilers, and delete the
+old link. The bundle does not include the f1 builds used by `--fast-mwcc`, so
 omit `--compilers` when using that option. Other tools still download on the
 first build, so it needs network access.
 
-`nix build` downloads the archive from `files.decomp.dev` unless a matching copy
-is already in the Nix store. If that host is unreachable, add an existing copy
-of `compilers_20250812.zip` to the store first. The file name must match. Nix
-ignores a copy whose hash differs from the `hash` in `flake.nix`;
-`nix hash file compilers_20250812.zip` prints the hash to compare.
+When `nix build` needs to unpack the bundle, it downloads the archive from
+`files.decomp.dev` unless a matching copy is already in the Nix store. If that
+host is unreachable, add an existing copy of `compilers_20250812.zip` to the
+store first. The file name must match. Nix ignores a copy whose hash differs
+from the `hash` in `flake.nix`; `nix hash file compilers_20250812.zip` prints
+the hash to compare.
 
 ```sh
 nix-store --add-fixed sha256 compilers_20250812.zip
