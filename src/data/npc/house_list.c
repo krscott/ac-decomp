@@ -246,3 +246,6 @@ mNpc_NpcHouseData_c npc_house_list[] = {
 #undef MOD_SECTION_HOUSE
 #endif
 };
+#if MOD_VILLAGER_NUM > 0
+MOD_CHECK_ROWS(npc_house_list, ALL_NPC_NUM);
+#endif

@@ -21,8 +21,8 @@
 #define MOD_CATCHPHRASE_STR_START mString_MAX_STR
 #define MOD_CATCHPHRASE_STR (MOD_CATCHPHRASE_STR_START + MOD_VILLAGER_SLOT)
 
-extern u8 mModVillager_name_tbl[MOD_VILLAGER_NUM][ANIMAL_NAME_LEN];
-extern u8 mModVillager_catchphrase_tbl[MOD_VILLAGER_NUM][ANIMAL_CATCHPHRASE_LEN];
+extern u8 mModVillager_name_tbl[][ANIMAL_NAME_LEN];
+extern u8 mModVillager_catchphrase_tbl[][ANIMAL_CATCHPHRASE_LEN];
 
 #endif
 

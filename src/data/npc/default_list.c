@@ -247,3 +247,6 @@ mNpc_Default_Data_c npc_def_list[] = {
 #undef MOD_SECTION_DEFAULT
 #endif
 };
+#if MOD_VILLAGER_NUM > 0
+MOD_CHECK_ROWS(npc_def_list, ALL_NPC_NUM);
+#endif

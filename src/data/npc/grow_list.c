@@ -250,3 +250,6 @@ s8 npc_grow_list[] = {
   mNpc_GROW_STARTER
 #endif
 };
+#if MOD_VILLAGER_NUM > 0
+MOD_CHECK_ROWS(npc_grow_list, ALL_NPC_NUM);
+#endif

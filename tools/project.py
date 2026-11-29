@@ -58,6 +58,9 @@ class Object:
             "extra_asflags": [],
             "extra_cflags": [],
             "extra_clang_flags": [],
+            # Files the compile depends on that the compiler's dependency
+            # output leaves out, such as generated includes under build/.
+            "implicit": [],
             "lib": None,
             "mw_version": None,
             "objdiff": None,
@@ -1022,7 +1025,7 @@ def generate_build_ninja(
                 rule=build_rule,
                 inputs=src_path,
                 variables=variables,
-                implicit=build_implcit,
+                implicit=[*build_implcit, *obj.options["implicit"]],
                 order_only="pre-compile",
             )
             if compile_obj_path != obj.src_obj_path:

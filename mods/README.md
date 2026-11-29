@@ -55,7 +55,8 @@ extern unsigned char mod_wolfcat_tmem_txt[];
 
 The catchphrase's string number is `MOD_CATCHPHRASE_STR`, which names the
 villager's own: the build defines `MOD_VILLAGER_SLOT` as its slot around its
-rows. Each section holds one row, or the next villager's rows shift. Names
+rows. Each table section (all but `MOD_SECTION_EXTERNS`) holds exactly one row;
+the build checks each table's length. Names
 and catchphrases use the game's character codes
 (`include/m_font.h`), which match ASCII for letters, digits, and some
 punctuation.

@@ -144,8 +144,8 @@ typedef struct offset_table_s {
 } mNT_offset_table_c;
 
 /* Villagers added by mods (see mods/README.md) take the indices after the two
- * test villagers. configure.py sets MOD_VILLAGER_NUM in non-matching builds
- * with villager mods; it counts slots up to the highest one used. */
+ * test villagers. configure.py sets MOD_VILLAGER_NUM in non-matching, non-PAL
+ * builds with villager mods; it counts slots up to the highest one used. */
 #ifndef MOD_VILLAGER_NUM
 #define MOD_VILLAGER_NUM 0
 #endif
@@ -154,6 +154,10 @@ typedef struct offset_table_s {
 #if MOD_VILLAGER_NUM > MOD_VILLAGER_SLOT_MAX
 #error "mods use more villager slots than the game's villager IDs allow"
 #endif
+/* Fails to compile unless table has count rows, as when a mod's section of
+ * the table holds other than one row. */
+#define MOD_CHECK_ROWS(table, count) \
+    typedef char table##_rows_check[(sizeof(table) / sizeof((table)[0]) == (count)) ? 1 : -1]
 
 /* TODO: these should be calculated via definitions later */
 #if MOD_VILLAGER_NUM > 0
