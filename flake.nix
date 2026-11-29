@@ -10,9 +10,13 @@
       # Read from configure.py so an upstream bump fails the hash check below
       # instead of silently keeping the old bundle. The README link name and
       # archive name must match it.
-      compilersTag = builtins.head (builtins.match
+      compilersTagMatch = builtins.match
         ".*\nconfig\\.compilers_tag = \"([^\"]+)\"\n.*"
-        (builtins.readFile ./configure.py));
+        (builtins.readFile ./configure.py);
+      compilersTag =
+        if compilersTagMatch == null
+        then throw "flake.nix: no `config.compilers_tag = \"...\"` line found in configure.py"
+        else builtins.head compilersTagMatch;
 
       # The proprietary CodeWarrior bundle. The README documents seeding the
       # store with this file name when files.decomp.dev is unreachable.
