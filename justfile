@@ -8,12 +8,14 @@ build *args:
     if [[ ! -f build.ninja ]]; then
         "{{just_executable()}}" configure
     elif [[ -n "${AC_DECOMP_NIX_SHELL:-}" ]] && grep -qE '^configure_args = --compilers build/compilers( |$)' build.ninja; then
-        # Restores a deleted link and follows a compilers change. A version
-        # change edits configure.py, so ninja reconfigures by itself. Other
-        # changes, such as a nixpkgs update, need an explicit reconfigure.
-        out=$(tools/nix-compilers.sh)
-        if [[ -L build/compilers ]] && ! grep -qF "$out/" build.ninja; then
-            sh -c "$(ninja -t commands -s build.ninja)"
+        # Restores a deleted link and follows a compilers change, such as a
+        # new version or a nixpkgs update, by reconfiguring when build.ninja
+        # names other compilers. This uses the shell's Python, because the
+        # one recorded in build.ninja may be gone.
+        tools/nix-compilers.sh >/dev/null
+        if [[ -L build/compilers ]] && ! grep -qF "$(realpath build/compilers)/" build.ninja; then
+            read -ra configure_args <<<"$(sed -n 's/^configure_args = //p' build.ninja)"
+            python configure.py "${configure_args[@]}"
         fi
     fi
     ninja "$@"

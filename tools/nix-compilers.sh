@@ -5,7 +5,16 @@ set -euo pipefail
 shopt -s failglob
 cd "$(dirname "$0")/.."
 
-if ! out=$(nix build --no-warn-dirty .#compilers --no-link --print-out-paths); then
+link=(--out-link build/compilers)
+if [[ -e build/compilers && ! -L build/compilers ]]; then
+    printf '%s\n' "build/compilers is not a symlink, so it was left in place. Remove it to use the Nix compilers." >&2
+    link=(--no-link)
+elif [[ -L build/compilers && $(readlink build/compilers) != /nix/store/* ]]; then
+    # nix build only replaces a link into the store.
+    rm build/compilers
+fi
+mkdir -p build
+if ! out=$(nix build --no-warn-dirty .#compilers "${link[@]}" --print-out-paths); then
     name=$(nix eval --no-warn-dirty --raw .#compilers.archive.name)
     printf '%s\n' \
         "Could not get the pinned CodeWarrior compilers ($name)." \
@@ -14,12 +23,5 @@ if ! out=$(nix build --no-warn-dirty .#compilers --no-link --print-out-paths); t
         "" \
         "    nix run --inputs-from . nixpkgs#just -- add-compilers <zip-path>" >&2
     exit 1
-fi
-if [[ -e build/compilers && ! -L build/compilers ]]; then
-    printf '%s\n' "build/compilers is not a symlink, so it was left in place. Remove it to use the Nix compilers." >&2
-elif [[ $(readlink build/compilers) != "$out" ]]; then
-    mkdir -p build
-    rm -f build/compilers
-    nix-store --add-root build/compilers --realise "$out" >/dev/null
 fi
 printf '%s\n' "$out"

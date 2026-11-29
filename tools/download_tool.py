@@ -117,6 +117,10 @@ def write_if_changed(output: Path, data: bytes) -> bool:
 
 
 def download(url, response, output) -> None:
+    # A link here points elsewhere, such as into the read-only Nix store.
+    # Replace it with the download instead of writing through it.
+    if output.is_symlink():
+        output.unlink()
     if url.endswith(".zip"):
         data = io.BytesIO(response.read())
         changed = False
@@ -153,10 +157,6 @@ def main() -> None:
 
     url = TOOLS[args.tool](args.tag)
     output = Path(args.output)
-    # A link here points elsewhere, such as into the read-only Nix store.
-    # Replace it with the download instead of writing through it.
-    if output.is_symlink():
-        output.unlink()
 
     print(f"Downloading {url} to {output}")
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})

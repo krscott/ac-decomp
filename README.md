@@ -100,8 +100,9 @@ the first build, so it needs network access.
 `just build` also updates the link. When the compilers change, for example with
 a new version (`config.compilers_tag` in `configure.py`) or a nixpkgs update,
 it then reconfigures and Ninja rebuilds with the new compilers. Plain `ninja`
-does not update the link. A build configured without `--compilers` replaces the
-link with its own download.
+does not update the link. A build configured outside the shell, without
+`--compilers`, replaces the link with its own download. Entering the shell
+then warns until you remove `build/compilers`.
 
 If the compilers are not in the Nix store yet, entering the shell downloads
 them from `files.decomp.dev`. When that fails, the shell does not start. If you
