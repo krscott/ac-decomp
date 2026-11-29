@@ -116,13 +116,17 @@ def write_if_changed(output: Path, data: bytes) -> bool:
     return True
 
 
-def download(url, response, output) -> None:
+def unlink_symlink(output: Path) -> None:
     # A link here points elsewhere, such as into the read-only Nix store.
     # Replace it with the download instead of writing through it.
     if output.is_symlink():
         output.unlink()
+
+
+def download(url, response, output) -> None:
     if url.endswith(".zip"):
         data = io.BytesIO(response.read())
+        unlink_symlink(output)
         changed = False
         with zipfile.ZipFile(data) as f:
             for entry in f.infolist():
@@ -143,7 +147,9 @@ def download(url, response, output) -> None:
         if changed:
             output.touch(mode=0o755)  # Update dir modtime when the archive changed
     else:
-        write_if_changed(output, response.read())
+        data = response.read()
+        unlink_symlink(output)
+        write_if_changed(output, data)
         st = os.stat(output)
         os.chmod(output, st.st_mode | stat.S_IEXEC)
 

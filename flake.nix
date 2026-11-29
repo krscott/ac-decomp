@@ -55,7 +55,7 @@
             fi
             ac_decomp_root=$(dirname "$ac_decomp_root")
           done
-          "$ac_decomp_root/tools/nix-compilers.sh" >/dev/null || exit 1
+          "$ac_decomp_root/tools/nix-compilers.sh" || exit 1
           unset ac_decomp_root
         '';
       };

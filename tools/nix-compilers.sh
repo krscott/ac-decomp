@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Link build/compilers to the flake's compilers and print their store path. The
-# link is a GC root. A build/compilers that is not a symlink is left in place.
+# Link build/compilers to the flake's compilers. The link is a GC root. A build/compilers that is not a symlink is left in place.
 set -euo pipefail
 shopt -s failglob
 cd "$(dirname "$0")/.."
@@ -14,7 +13,7 @@ elif [[ -L build/compilers && $(readlink build/compilers) != /nix/store/* ]]; th
     rm build/compilers
 fi
 mkdir -p build
-if ! out=$(nix build --no-warn-dirty .#compilers "${link[@]}" --print-out-paths); then
+if ! nix build --no-warn-dirty .#compilers "${link[@]}"; then
     name=$(nix eval --no-warn-dirty --raw .#compilers.archive.name)
     printf '%s\n' \
         "Could not get the pinned CodeWarrior compilers ($name)." \
@@ -24,4 +23,3 @@ if ! out=$(nix build --no-warn-dirty .#compilers "${link[@]}" --print-out-paths)
         "    nix run --inputs-from . nixpkgs#just -- add-compilers <zip-path>" >&2
     exit 1
 fi
-printf '%s\n' "$out"

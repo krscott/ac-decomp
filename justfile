@@ -12,7 +12,7 @@ build *args:
         # new version or a nixpkgs update, by reconfiguring when build.ninja
         # names other compilers. This uses the shell's Python, because the
         # one recorded in build.ninja may be gone.
-        tools/nix-compilers.sh >/dev/null
+        tools/nix-compilers.sh
         if [[ -L build/compilers ]] && ! grep -qF "$(realpath build/compilers)/" build.ninja; then
             # The recorded command is `"<python>" configure.py <args>`.
             cmd=$(ninja -t commands -s build.ninja)
@@ -41,7 +41,7 @@ configure *args:
         done
     done
     if [[ -n $use_nix ]]; then
-        tools/nix-compilers.sh >/dev/null
+        tools/nix-compilers.sh
         # Not a link if a real directory was left in place.
         if [[ -L build/compilers ]]; then
             set -- --compilers build/compilers "$@"
