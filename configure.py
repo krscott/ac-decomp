@@ -234,7 +234,9 @@ mods_dir = Path("mods")
 mods_built = config.non_matching and not is_pal
 mod_list = mods.scan(mods_dir) if mods_built else []
 mod_villager_num = mods.villager_num(mod_list)
-# The villagers' rows, which the game's villager tables include.
+# The villagers' rows, which the game's villager tables include. Ninja can't
+# match the absolute paths of MWCC's dependency output to the step that
+# generates them, so the tables depend on the rows by name.
 mod_rows = [config.build_dir / config.version / "include" / "mods" / "villagers.inc"] if mod_villager_num > 0 else []
 if mods_built and mods_dir.is_dir():
     # Adding, removing, or replacing a mod folder changes this folder's
@@ -692,7 +694,7 @@ trk26_objects = [
 # The objects the mods add to foresta.rel. A mod's own sources are outside
 # src/.
 mod_objects = [
-    *([Object(Matching, "game/m_mod_villager.c")] if mod_villager_num > 0 else []),
+    *([Object(Matching, "game/m_mod_villager.c", implicit=mod_rows)] if mod_villager_num > 0 else []),
     *(Object(Matching, source.as_posix(), src_dir=".") for mod in mod_list for source in mod.sources),
 ]
 
@@ -1857,7 +1859,7 @@ config.libs = [
             Object(Matching, "game/m_museum_display.c"),
             Object(Matching, "game/m_mushroom.c"),
             Object(Matching, "game/m_music_ovl.c"),
-            Object(Matching, "game/m_name_table.c"),
+            Object(Matching, "game/m_name_table.c", implicit=mod_rows),
             Object(Matching, "game/m_needlework.c"),
             Object(Matching, "game/m_needlework_ovl.c"),
             Object(Matching, "game/m_notice.c"),
@@ -2191,10 +2193,10 @@ config.libs = [
             Object(Matching, "data/npc/model/tex/hgh_1.c"),
             Object(Matching, "data/npc/model/mdl/hgs_1.c"),
             Object(Matching, "data/npc/model/tex/hgs_1.c"),
-            Object(Matching, "data/npc/default_list.c"),
-            Object(Matching, "data/npc/npc_draw_data.c"),
-            Object(Matching, "data/npc/grow_list.c"),
-            Object(Matching, "data/npc/house_list.c"),
+            Object(Matching, "data/npc/default_list.c", implicit=mod_rows),
+            Object(Matching, "data/npc/npc_draw_data.c", implicit=mod_rows),
+            Object(Matching, "data/npc/grow_list.c", implicit=mod_rows),
+            Object(Matching, "data/npc/house_list.c", implicit=mod_rows),
             Object(Matching, "data/npc/model/mdl/oct_1.c"),
             Object(Matching, "data/npc/model/tex/oct_1.c"),
             Object(Matching, "data/npc/model/mdl/ost_1.c"),
