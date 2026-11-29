@@ -81,11 +81,30 @@ On x86_64 Linux with Nix (including NixOS), enter the development shell:
 nix develop
 ```
 
-The shell provides Python and Ninja. Run the [building commands](#building) inside
-this shell. The build downloads the pinned compilers and other tools automatically,
-so the first build needs network access. Your game files stay in the ignored
-`orig/` directory.
+The shell provides Python, Ninja, and the pinned CodeWarrior compilers. Run the
+[building commands](#building) inside this shell, and pass the compilers to the
+configure step:
+
+```sh
+python configure.py --compilers "$AC_COMPILERS"
+```
+
+The bundle does not include the f1 builds used by `--fast-mwcc`, so omit
+`--compilers` when using that option. Other tools still download on the first build, so it needs network access. Your
+game files stay in the ignored `orig/` directory.
 The flake provides a development shell only and does not package the game.
+
+Nix downloads the compiler archive from `files.decomp.dev`. If that host is
+unreachable, add an existing copy of `compilers_20250812.zip` to the Nix store
+before entering the shell. The file name must match, and Nix rejects the archive
+if its hash differs from the one in `flake.nix`:
+
+```sh
+nix-store --add-fixed sha256 compilers_20250812.zip
+```
+
+The compilers are proprietary. Do not push the development shell or its
+dependencies to a public binary cache.
 
 Without Nix:
 
