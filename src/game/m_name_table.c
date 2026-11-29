@@ -22,7 +22,7 @@ s16 props_profile_table[] = {
     mAc_PROFILE_PSNOWMAN, mAc_PROFILE_PSNOWMAN, mAc_PROFILE_TRAINDOOR, mAc_PROFILE_NAMEPLATE,
 };
 
-u8 npc_looks_table[ALL_NPC_NUM] = {
+u8 npc_looks_table[] = {
     mNpc_LOOKS_BOY,         mNpc_LOOKS_NANIWA_LADY, mNpc_LOOKS_GIRL,        mNpc_LOOKS_GIRL,
     mNpc_LOOKS_KO_GIRL,     mNpc_LOOKS_GRIM_MAN,    mNpc_LOOKS_KO_GIRL,     mNpc_LOOKS_NANIWA_LADY,
     mNpc_LOOKS_SPORT_MAN,   mNpc_LOOKS_NANIWA_LADY, mNpc_LOOKS_NANIWA_LADY, mNpc_LOOKS_GRIM_MAN,
@@ -89,6 +89,9 @@ u8 npc_looks_table[ALL_NPC_NUM] = {
 #undef MOD_SECTION_LOOKS
 #endif
 };
+#if MOD_VILLAGER_NUM > 0
+MOD_CHECK_ROWS(npc_looks_table, ALL_NPC_NUM);
+#endif
 
 static u8 item1_0_tableNo[] = {
     44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44,

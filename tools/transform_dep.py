@@ -55,6 +55,11 @@ def import_d_file(in_file: str) -> str:
                     path = os.path.realpath(
                         os.path.join(winedevices, path.replace("\\", "/"))
                     )
+                # Files in the checkout keep paths relative to it, as the
+                # build names them, so ninja matches a generated include to
+                # the step that writes it.
+                if path.startswith(os.getcwd() + os.sep):
+                    path = os.path.relpath(path)
                 out_text += "\t" + path + suffix + "\n"
 
     return out_text

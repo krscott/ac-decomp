@@ -16,8 +16,8 @@ and optionally a `villager.inc` that adds one villager.
 A mod villager gets a new villager ID instead of replacing one: the slot it
 names, from 0 to 16, makes its index `238 + slot` (ID `0xE0EE + slot`). Save
 files store villagers by ID, so once a save has met a villager, its mod must
-stay, in the same slot. Two mods can't share a slot, and slots below the highest one
-used that no mod takes become villagers who never move in.
+stay, in the same slot. Two mods can't share a slot, and slots below the
+highest one used that no mod takes become villagers who never move in.
 
 The original game loads villager names and catchphrases from the disc; a mod
 villager's come from its `villager.inc`. Its dialogue comes from its
@@ -55,11 +55,11 @@ extern unsigned char mod_wolfcat_tmem_txt[];
 
 The catchphrase's string number is `MOD_CATCHPHRASE_STR`, which names the
 villager's own: the build defines `MOD_VILLAGER_SLOT` as its slot around its
-rows. Each table section (all but `MOD_SECTION_EXTERNS`) holds exactly one row;
-the build checks each table's length. Names
-and catchphrases use the game's character codes
-(`include/m_font.h`), which match ASCII for letters, digits, and some
-punctuation.
+rows. Each table section (all but `MOD_SECTION_EXTERNS`) must hold exactly one
+row. The build checks that every section is there and that each table has a
+row per villager, but not which villager each row came from. Names and
+catchphrases use the game's character codes (`include/m_font.h`), which match
+ASCII for letters, digits, and some punctuation.
 
 A villager drawn on a new model defines the model and textures in the mod's
 `.c` files. Starting their names with `mod_<mod name>` keeps them from
