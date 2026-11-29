@@ -24,9 +24,10 @@ villager's come from its `villager.inc`. Its dialogue comes from its
 personality, as every villager's does. It can be a starter or move in, but
 not an islander, whose tables are fixed.
 
-`villager.inc` has one line `// villager slot: N`, and one section per table
-the villager needs a row in. The game's tables each include every villager's
-file with one `MOD_SECTION_*` macro defined:
+`villager.inc` has a line `// villager slot: N`, a section declaring what
+the villager's rows refer to, and one section per game table holding the
+villager's row in it. Each table includes every villager's file with its own
+`MOD_SECTION_*` macro defined:
 
 ```c
 // villager slot: 0
@@ -53,13 +54,11 @@ extern unsigned char mod_wolfcat_tmem_txt[];
 #endif
 ```
 
-The catchphrase's string number is `MOD_CATCHPHRASE_STR`, which names the
-villager's own: the build defines `MOD_VILLAGER_SLOT` as its slot around its
-rows. Each table section (all but `MOD_SECTION_EXTERNS`) must hold exactly one
-row. The build checks that every section is there and that each table has a
-row per villager, but not which villager each row came from. Names and
-catchphrases use the game's character codes (`include/m_font.h`), which match
-ASCII for letters, digits, and some punctuation.
+`MOD_CATCHPHRASE_STR` is the villager's own catchphrase number. The build
+fails if a section is missing or a table doesn't end up with one row per
+villager. Names and catchphrases use the game's character codes
+(`include/m_font.h`), which match ASCII for letters, digits, and some
+punctuation.
 
 A villager drawn on a new model defines the model and textures in the mod's
 `.c` files. Starting their names with `mod_<mod name>` keeps them from
