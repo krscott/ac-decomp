@@ -1,5 +1,5 @@
 {
-  description = "Animal Crossing decompilation development shell";
+  description = "Animal Crossing decompilation development shell and compilers";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -10,19 +10,17 @@
       # Must match config.compilers_tag in configure.py.
       compilersTag = "20250812";
 
-      # The proprietary CodeWarrior bundle. Substitutes are disabled so Nix
-      # only fetches it from files.decomp.dev or a copy added to the local store.
+      # The proprietary CodeWarrior bundle. The README documents seeding the
+      # store with this file name when files.decomp.dev is unreachable.
       compilersArchive = pkgs.fetchurl {
         name = "compilers_${compilersTag}.zip";
         url = "https://files.decomp.dev/compilers_${compilersTag}.zip";
         hash = "sha256-9/3G9H1h8uFyi6a43SjxOw1RBAWzANKxB+fO3UJC5wY=";
-        derivationArgs.allowSubstitutes = false;
       };
 
       compilers = pkgs.runCommand "codewarrior-compilers-${compilersTag}"
         {
           nativeBuildInputs = [ pkgs.unzip ];
-          allowSubstitutes = false;
           preferLocalBuild = true;
         }
         ''
@@ -31,9 +29,10 @@
         '';
     in
     {
+      packages.x86_64-linux.compilers = compilers;
+
       devShells.x86_64-linux.default = pkgs.mkShell {
         packages = [ pkgs.python3 pkgs.ninja ];
-        AC_COMPILERS = compilers;
       };
     };
 }

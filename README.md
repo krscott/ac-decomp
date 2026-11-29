@@ -81,30 +81,35 @@ On x86_64 Linux with Nix (including NixOS), enter the development shell:
 nix develop
 ```
 
-The shell provides Python, Ninja, and the pinned CodeWarrior compilers. Run the
-[building commands](#building) inside this shell, and pass the compilers to the
-configure step:
+The shell provides Python and Ninja. Run the [building commands](#building)
+inside this shell. Your game files stay in the ignored `orig/` directory.
+The flake does not package the game.
+
+The flake also packages the pinned CodeWarrior compilers. To build without
+downloading them from `files.decomp.dev`, link them into `build/` and pass the
+link to the configure step:
 
 ```sh
-python configure.py --compilers "$AC_COMPILERS"
+nix build .#compilers -o build/nix-compilers
+python configure.py --compilers build/nix-compilers
 ```
 
+The link keeps the compilers from being garbage collected, and its path stays
+the same when the flake is updated. Re-run `nix build` after updating the flake.
 The bundle does not include the f1 builds used by `--fast-mwcc`, so omit
-`--compilers` when using that option. Other tools still download on the first build, so it needs network access. Your
-game files stay in the ignored `orig/` directory.
-The flake provides a development shell only and does not package the game.
+`--compilers` when using that option. Other tools still download on the first
+build, so it needs network access.
 
-Nix downloads the compiler archive from `files.decomp.dev`. If that host is
-unreachable, add an existing copy of `compilers_20250812.zip` to the Nix store
-before entering the shell. The file name must match, and Nix rejects the archive
-if its hash differs from the one in `flake.nix`:
+If `files.decomp.dev` is unreachable, add an existing copy of
+`compilers_20250812.zip` to the Nix store before running `nix build`. The file
+name must match. Nix ignores a copy whose hash differs from the `hash` in
+`flake.nix`; `nix hash file compilers_20250812.zip` prints the hash to compare.
 
 ```sh
 nix-store --add-fixed sha256 compilers_20250812.zip
 ```
 
-The compilers are proprietary. Do not push the development shell or its
-dependencies to a public binary cache.
+The compilers are proprietary. Do not push them to a public binary cache.
 
 Without Nix:
 
@@ -135,6 +140,9 @@ Building
   ```sh
   python configure.py
   ```
+
+  With Nix, add `--compilers build/nix-compilers` to use the
+  [Nix-packaged compilers](#linux).
 
   To use a version other than `GAFE01_00` (USA), specify it with `--version`.
 
