@@ -8,8 +8,8 @@
       pkgs = import nixpkgs { system = "x86_64-linux"; };
 
       # Read from configure.py so an upstream bump fails the hash check below
-      # instead of silently keeping the old bundle. The README link name and
-      # archive name must match it.
+      # instead of silently keeping the old bundle. The README archive name
+      # must match it.
       compilersTagMatch = builtins.match
         ".*\nconfig\\.compilers_tag = \"([^\"]+)\"\n.*"
         (builtins.readFile ./configure.py);
@@ -40,7 +40,7 @@
       packages.x86_64-linux.compilers = compilers;
 
       devShells.x86_64-linux.default = pkgs.mkShell {
-        packages = [ pkgs.python3 pkgs.ninja ];
+        packages = [ pkgs.python3 pkgs.ninja pkgs.just ];
       };
     };
 }

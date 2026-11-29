@@ -81,33 +81,28 @@ On x86_64 Linux with Nix (including NixOS), enter the development shell:
 nix develop
 ```
 
-The shell provides Python and Ninja. Run the [building commands](#building)
-inside this shell. Your game files stay in the ignored `orig/` directory.
+The shell provides Python, Ninja, and [just](https://github.com/casey/just).
+Run the [building commands](#building) inside this shell, using `just configure`
+in place of `python configure.py` and `just` in place of `ninja`. Your game
+files stay in the ignored `orig/` directory.
 The flake does not package the game.
 
-The flake also packages the pinned CodeWarrior compilers. To have Ninja use
-them instead of downloading its own copy, link them into `build/` and pass the
-link to the configure step:
+`just configure` passes its arguments to `configure.py` and adds `--compilers`
+pointing at the pinned CodeWarrior compilers packaged by the flake, so Ninja
+does not download its own copy. It links them into `build/` under a name that
+carries the compilers version (`config.compilers_tag` in `configure.py`). The
+link keeps the compilers from being garbage collected. After a version change,
+run `just configure` again: the new link name makes Ninja rebuild with the new
+compilers. Then delete the old link. The bundle does not include the f1 builds, so with
+`--fast-mwcc` the recipe leaves out `--compilers`. Other tools still download on
+the first build, so it needs network access.
 
-```sh
-nix build .#compilers -o build/nix-compilers-20250812
-python configure.py --compilers build/nix-compilers-20250812
-```
-
-The link keeps the compilers from being garbage collected and keeps working
-when the flake is updated. Its name carries the compilers version
-(`config.compilers_tag` in `configure.py`). When that version changes, run both
-commands with the new name to rebuild with the new compilers, and delete the
-old link. The bundle does not include the f1 builds used by `--fast-mwcc`, so
-omit `--compilers` when using that option. Other tools still download on the
-first build, so it needs network access.
-
-When `nix build` needs to unpack the bundle, it downloads the archive from
+When the flake needs to unpack the bundle, it downloads the archive from
 `files.decomp.dev` unless a matching copy is already in the Nix store. If that
 host is unreachable, add an existing copy of `compilers_20250812.zip` to the
-store first. The file name must match. Nix ignores a copy whose hash differs
-from the `hash` in `flake.nix`; `nix hash file compilers_20250812.zip` prints
-the hash to compare.
+store before running `just configure`. The file name must match. Nix ignores a
+copy whose hash differs from the `hash` in `flake.nix`;
+`nix hash file compilers_20250812.zip` prints the hash to compare.
 
 ```sh
 nix-store --add-fixed sha256 compilers_20250812.zip
@@ -145,7 +140,7 @@ Building
   python configure.py
   ```
 
-  With Nix, add `--compilers build/nix-compilers-20250812` to use the
+  With Nix, run `just configure` with the same arguments to use the
   [Nix-packaged compilers](#linux).
 
   To use a version other than `GAFE01_00` (USA), specify it with `--version`.
@@ -192,6 +187,8 @@ Building
   ```sh
   ninja
   ```
+
+  With Nix, `just` runs `ninja` and configures first if needed.
 
 Diffing
 =======
