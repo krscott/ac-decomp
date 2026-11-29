@@ -14,12 +14,10 @@
 
 #if MOD_VILLAGER_NUM > 0
 
-/* A mod villager's catchphrase_str_idx: string numbers past the disc's that
- * mString_Load_StringFromRom serves from mModVillager_catchphrase_tbl. The
- * generated mods/villagers.inc defines MOD_VILLAGER_SLOT as each villager's
- * slot around its rows, so a row names its own with MOD_CATCHPHRASE_STR. */
+/* The catchphrase_str_idx of the mod villager in slot n is
+ * MOD_CATCHPHRASE_STR_START + n: string numbers past the disc's, which
+ * mString_Load_StringFromRom serves from mModVillager_catchphrase_tbl. */
 #define MOD_CATCHPHRASE_STR_START mString_MAX_STR
-#define MOD_CATCHPHRASE_STR (MOD_CATCHPHRASE_STR_START + MOD_VILLAGER_SLOT)
 
 extern u8 mModVillager_name_tbl[][ANIMAL_NAME_LEN];
 extern u8 mModVillager_catchphrase_tbl[][ANIMAL_CATCHPHRASE_LEN];
