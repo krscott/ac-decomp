@@ -25,10 +25,13 @@ configure *args:
     use_nix=${AC_DECOMP_NIX_SHELL:-}
     for arg in "$@"; do
         opt=${arg%%=*}
+        if [[ $opt == -h ]]; then
+            use_nix=
+        fi
         # configure.py accepts unambiguous prefixes of long options. The
         # bundle lacks the f1 builds used by --fast-mwcc.
         for skip in --help --compilers --fast-mwcc; do
-            if [[ $opt == -h || ($opt == --?* && $skip == "$opt"*) ]]; then
+            if [[ $opt == --?* && $skip == "$opt"* ]]; then
                 use_nix=
             fi
         done
