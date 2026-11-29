@@ -12,5 +12,5 @@ u8 mModVillager_catchphrase_tbl[][ANIMAL_CATCHPHRASE_LEN] = {
 #undef MOD_SECTION_CATCHPHRASE
 };
 
-MOD_CHECK_ROWS(mModVillager_name_tbl, MOD_VILLAGER_NUM);
-MOD_CHECK_ROWS(mModVillager_catchphrase_tbl, MOD_VILLAGER_NUM);
+MOD_ASSERT_ARRAY_COUNT(mModVillager_name_tbl, MOD_VILLAGER_NUM);
+MOD_ASSERT_ARRAY_COUNT(mModVillager_catchphrase_tbl, MOD_VILLAGER_NUM);

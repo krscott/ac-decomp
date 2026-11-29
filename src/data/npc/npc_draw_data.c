@@ -21359,5 +21359,5 @@ extern aNPC_draw_data_c npc_draw_data_tbl[] = {
     },
 };
 #if MOD_VILLAGER_NUM > 0
-MOD_CHECK_ROWS(npc_draw_data_tbl, ALL_NPC_NUM + 144 /* the special characters' rows */);
+MOD_ASSERT_ARRAY_COUNT(npc_draw_data_tbl, ALL_NPC_NUM + 144 /* the special characters' rows */);
 #endif

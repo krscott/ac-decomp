@@ -248,5 +248,5 @@ mNpc_Default_Data_c npc_def_list[] = {
 #endif
 };
 #if MOD_VILLAGER_NUM > 0
-MOD_CHECK_ROWS(npc_def_list, ALL_NPC_NUM);
+MOD_ASSERT_ARRAY_COUNT(npc_def_list, ALL_NPC_NUM);
 #endif

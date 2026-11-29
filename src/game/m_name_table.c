@@ -90,7 +90,7 @@ u8 npc_looks_table[] = {
 #endif
 };
 #if MOD_VILLAGER_NUM > 0
-MOD_CHECK_ROWS(npc_looks_table, ALL_NPC_NUM);
+MOD_ASSERT_ARRAY_COUNT(npc_looks_table, ALL_NPC_NUM);
 #endif
 
 static u8 item1_0_tableNo[] = {

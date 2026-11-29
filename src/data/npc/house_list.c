@@ -247,5 +247,5 @@ mNpc_NpcHouseData_c npc_house_list[] = {
 #endif
 };
 #if MOD_VILLAGER_NUM > 0
-MOD_CHECK_ROWS(npc_house_list, ALL_NPC_NUM);
+MOD_ASSERT_ARRAY_COUNT(npc_house_list, ALL_NPC_NUM);
 #endif
