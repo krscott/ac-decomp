@@ -14,8 +14,9 @@ build *args:
         # one recorded in build.ninja may be gone.
         tools/nix-compilers.sh >/dev/null
         if [[ -L build/compilers ]] && ! grep -qF "$(realpath build/compilers)/" build.ninja; then
-            read -ra configure_args <<<"$(sed -n 's/^configure_args = //p' build.ninja)"
-            python configure.py "${configure_args[@]}"
+            # The recorded command is `"<python>" configure.py <args>`.
+            cmd=$(ninja -t commands -s build.ninja)
+            sh -c "python ${cmd#\"*\" }"
         fi
     fi
     ninja "$@"
