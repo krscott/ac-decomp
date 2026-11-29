@@ -81,11 +81,37 @@ On x86_64 Linux with Nix (including NixOS), enter the development shell:
 nix develop
 ```
 
-The shell provides Python and Ninja. Run the [building commands](#building) inside
-this shell. The build downloads the pinned compilers and other tools automatically,
-so the first build needs network access. Your game files stay in the ignored
+The shell provides Python, Ninja, and [just](https://github.com/casey/just).
+Run the [building commands](#building) inside this shell, using `just configure`
+in place of `python configure.py` and `just build` in place of `ninja` (plain
+`just` runs `ninja` with no arguments). Your game files stay in the ignored
 `orig/` directory.
-The flake provides a development shell only and does not package the game.
+The flake does not package the game.
+
+`just configure` passes its arguments to `configure.py` and adds `--compilers`
+pointing at the pinned CodeWarrior compilers packaged by the flake, so Ninja
+does not download its own copy. It links them into `build/nix/` under a name
+that carries the compilers version (`config.compilers_tag` in `configure.py`).
+The link keeps the compilers from being garbage collected, and a version change
+renames it, so Ninja rebuilds with the new compilers. `just build` restores a
+deleted link and stops with a message when the version has changed; re-run
+`just configure` with your configure arguments then. The bundle does not
+include the f1 builds, so with `--fast-mwcc` the recipe leaves out
+`--compilers`. Other tools still download on the first build, so it needs
+network access.
+
+When the flake needs to unpack the bundle, it downloads the archive from
+`files.decomp.dev` unless a matching copy is already in the Nix store. If that
+host is unreachable, add an existing copy of `compilers_20250812.zip` to the
+store before running `just configure`. The file name must match. Nix ignores a
+copy whose hash differs from the `hash` in `flake.nix`;
+`nix hash file compilers_20250812.zip` prints the hash to compare.
+
+```sh
+nix-store --add-fixed sha256 compilers_20250812.zip
+```
+
+The compilers are proprietary. Do not push them to a public binary cache.
 
 Without Nix:
 
@@ -116,6 +142,9 @@ Building
   ```sh
   python configure.py
   ```
+
+  With Nix, run `just configure` with the same arguments to use the
+  [Nix-packaged compilers](#linux).
 
   To use a version other than `GAFE01_00` (USA), specify it with `--version`.
 
@@ -161,6 +190,9 @@ Building
   ```sh
   ninja
   ```
+
+  With Nix, `just build` runs `ninja` with its arguments and configures first if
+  needed.
 
 Diffing
 =======
