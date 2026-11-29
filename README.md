@@ -90,9 +90,9 @@ The flake does not package the game.
 
 `just configure` passes its arguments to `configure.py` and adds `--compilers`
 pointing at the pinned CodeWarrior compilers packaged by the flake, so Ninja
-does not download its own copy. It links them into `build/` under a name that
-carries the compilers version (`config.compilers_tag` in `configure.py`). The
-link keeps the compilers from being garbage collected, and a version change
+does not download its own copy. It links them into `build/nix/` under a name
+that carries the compilers version (`config.compilers_tag` in `configure.py`).
+The link keeps the compilers from being garbage collected, and a version change
 renames it, so Ninja rebuilds with the new compilers. `just build` restores a
 deleted link and stops with a message when the version has changed; re-run
 `just configure` with your configure arguments then. The bundle does not
