@@ -7,7 +7,7 @@
     let
       pkgs = import nixpkgs { system = "x86_64-linux"; };
 
-      # Must match config.compilers_tag in configure.py.
+      # Must match config.compilers_tag in configure.py and the README.
       compilersTag = "20250812";
 
       # The proprietary CodeWarrior bundle. The README documents seeding the
