@@ -18,8 +18,8 @@
         then throw "flake.nix: no `config.compilers_tag = \"...\"` line found in configure.py"
         else builtins.head compilersTagMatch;
 
-      # The proprietary CodeWarrior bundle. The README documents seeding the
-      # store with this file name when files.decomp.dev is unreachable.
+      # The proprietary CodeWarrior bundle. `just add-compilers` adds a local
+      # copy to the store under this name when files.decomp.dev is unreachable.
       compilersArchive = pkgs.fetchurl {
         name = "compilers_${compilersTag}.zip";
         url = "https://files.decomp.dev/compilers_${compilersTag}.zip";
@@ -30,6 +30,7 @@
         {
           nativeBuildInputs = [ pkgs.unzip ];
           preferLocalBuild = true;
+          passthru.archive = compilersArchive;
         }
         ''
           unzip -q ${compilersArchive} -d $out
@@ -43,6 +44,20 @@
         packages = [ pkgs.python3 pkgs.ninja pkgs.just ];
         # Tells the justfile to use the flake's compilers.
         AC_DECOMP_NIX_SHELL = "1";
+        # Provide the compilers now, so that a failed download stops shell
+        # entry instead of a later build.
+        shellHook = ''
+          ac_decomp_root=$PWD
+          while [[ ! -x $ac_decomp_root/tools/nix-compilers.sh ]]; do
+            if [[ $ac_decomp_root == / ]]; then
+              echo "Enter the Nix shell from inside the ac-decomp checkout." >&2
+              exit 1
+            fi
+            ac_decomp_root=$(dirname "$ac_decomp_root")
+          done
+          "$ac_decomp_root/tools/nix-compilers.sh" || exit 1
+          unset ac_decomp_root
+        '';
       };
     };
 }

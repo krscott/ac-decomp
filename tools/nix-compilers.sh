@@ -1,14 +1,26 @@
 #!/usr/bin/env bash
-# Link the flake's compilers into build/nix/ and print the link path. The link
-# is a GC root, and its name carries the compilers version so that a version
-# change alters every compile command and Ninja rebuilds.
+# Link build/compilers to the flake's compilers. The link is a GC root.
+# A build/compilers that is not a symlink is left in place.
 set -euo pipefail
 shopt -s failglob
+cd "$(dirname "$0")/.."
 
-out=$(nix build --no-warn-dirty .#compilers --no-link --print-out-paths)
-name=$(basename "$out")
-name=${name#*-}
-nix-store --add-root "build/nix/$name" --realise "$out" >/dev/null
-# Links to other versions would keep old bundles from being garbage collected.
-find build/nix/ -maxdepth 1 -type l ! -name "$name" -delete
-printf '%s\n' "build/nix/$name"
+link=(--out-link build/compilers)
+if [[ -e build/compilers && ! -L build/compilers ]]; then
+    printf '%s\n' "build/compilers is not a symlink, so it was left in place. Remove it to use the Nix compilers." >&2
+    link=(--no-link)
+elif [[ -L build/compilers && $(readlink build/compilers) != /nix/store/* ]]; then
+    # nix build only replaces a link into the store.
+    rm build/compilers
+fi
+mkdir -p build
+if ! nix build --no-warn-dirty .#compilers "${link[@]}"; then
+    name=$(nix eval --no-warn-dirty --raw .#compilers.archive.name)
+    printf '%s\n' \
+        "Could not get the pinned CodeWarrior compilers ($name)." \
+        "If the download failed and you have a copy of $name, add it to the" \
+        "Nix store from this checkout, outside the Nix shell, then retry:" \
+        "" \
+        "    nix run --inputs-from . nixpkgs#just -- add-compilers <zip-path>" >&2
+    exit 1
+fi
