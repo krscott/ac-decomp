@@ -153,6 +153,10 @@ def main() -> None:
 
     url = TOOLS[args.tool](args.tag)
     output = Path(args.output)
+    # A link here points elsewhere, such as into the read-only Nix store.
+    # Replace it with the download instead of writing through it.
+    if output.is_symlink():
+        output.unlink()
 
     print(f"Downloading {url} to {output}")
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})

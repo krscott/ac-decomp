@@ -97,18 +97,20 @@ download its own copy. The bundle does not include the f1 builds, so with
 `--fast-mwcc` the recipe leaves out `--compilers`. Other tools still download on
 the first build, so it needs network access.
 
-`just build` also updates the link. When the compilers version
-(`config.compilers_tag` in `configure.py`) changes, Ninja then reconfigures and
-rebuilds with the new compilers. Plain `ninja` does not update the link.
+`just build` also updates the link. When the compilers change, for example with
+a new version (`config.compilers_tag` in `configure.py`) or a nixpkgs update,
+it then reconfigures and Ninja rebuilds with the new compilers. Plain `ninja`
+does not update the link. A build configured without `--compilers` replaces the
+link with its own download.
 
 If the compilers are not in the Nix store yet, entering the shell downloads
 them from `files.decomp.dev`. When that fails, the shell does not start. If you
-have a copy of `compilers_20250812.zip`, add it to the store from outside the
-shell, then enter the shell again. The file may have any name, but it must match
-the `hash` in `flake.nix`:
+have a copy of `compilers_20250812.zip`, add it to the store from the checkout,
+outside the shell, then enter the shell again. The file may have any name, but
+it must match the `hash` in `flake.nix`:
 
 ```sh
-nix run nixpkgs#just -- add-compilers path/to/compilers_20250812.zip
+nix run --inputs-from . nixpkgs#just -- add-compilers path/to/compilers_20250812.zip
 nix develop
 ```
 

@@ -8,9 +8,13 @@ build *args:
     if [[ ! -f build.ninja ]]; then
         "{{just_executable()}}" configure
     elif [[ -n "${AC_DECOMP_NIX_SHELL:-}" ]] && grep -qE '^configure_args = --compilers build/compilers( |$)' build.ninja; then
-        # Restores a deleted link, and follows a compilers version change.
-        # The change edits configure.py, so ninja reconfigures and rebuilds.
-        tools/nix-compilers.sh >/dev/null
+        # Restores a deleted link and follows a compilers change. A version
+        # change edits configure.py, so ninja reconfigures by itself. Other
+        # changes, such as a nixpkgs update, need an explicit reconfigure.
+        out=$(tools/nix-compilers.sh)
+        if [[ -L build/compilers ]] && ! grep -qF "$out/" build.ninja; then
+            sh -c "$(ninja -t commands -s build.ninja)"
+        fi
     fi
     ninja "$@"
 
@@ -34,8 +38,9 @@ configure *args:
         done
     done
     if [[ -n $use_nix ]]; then
-        out=$(tools/nix-compilers.sh)
-        if [[ -L build/compilers && $(realpath build/compilers) == "$out" ]]; then
+        tools/nix-compilers.sh >/dev/null
+        # Not a link if a real directory was left in place.
+        if [[ -L build/compilers ]]; then
             set -- --compilers build/compilers "$@"
         fi
     fi
@@ -55,8 +60,8 @@ add-compilers zip:
         exit 1
     fi
     pin=$(nix eval --no-warn-dirty --raw .#compilers.archive \
-        --apply 'a: "${a.name} ${a.outputHash} ${a.outPath}"')
-    read -r name hash path <<<"$pin"
+        --apply 'a: "${a.name} ${a.outputHash}"')
+    read -r name hash <<<"$pin"
     actual=$(nix hash file --type sha256 "$zip")
     if [[ $actual != "$hash" ]]; then
         printf '%s\n' \
@@ -66,8 +71,4 @@ add-compilers zip:
         exit 1
     fi
     added=$(nix store add --mode flat --hash-algo sha256 --name "$name" "$zip")
-    if [[ $added != "$path" ]]; then
-        printf 'Added %s, but expected %s.\n' "$added" "$path" >&2
-        exit 1
-    fi
     printf 'Added %s as %s. Enter the Nix shell again.\n' "$1" "$added"

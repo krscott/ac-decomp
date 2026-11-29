@@ -258,9 +258,9 @@ class ProjectConfig:
     # Exits the program if neither `compilers_path` nor `compilers_tag` is provided.
     def compilers(self) -> Path:
         if self.compilers_path:
-            # Resolve a symlink so that retargeting it changes the compile
-            # commands, which makes Ninja rebuild even when the new target's
-            # files are not newer.
+            # Resolve a symlink so that the compile commands name its target.
+            # After a retarget, reconfiguring changes them, so Ninja rebuilds
+            # even when the new target's files are not newer.
             if self.compilers_path.is_symlink():
                 return Path(os.path.realpath(self.compilers_path))
             return self.compilers_path
