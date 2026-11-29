@@ -228,16 +228,18 @@ if args.map:
 # Use for any additional files that should cause a re-configure when modified
 config.reconfig_deps = []
 
-# Mods (see mods/README.md) are only built into non-matching builds.
+# Mods (see mods/README.md) are only built into non-matching builds. PAL
+# builds list their own sources, which leave mods out.
 mods_dir = Path("mods")
-mod_list = mods.scan(mods_dir) if config.non_matching else []
+mods_built = config.non_matching and not is_pal
+mod_list = mods.scan(mods_dir) if mods_built else []
 mod_villager_num = mods.villager_num(mod_list)
-if config.non_matching and mods_dir.is_dir():
-    # Adding or removing a mod changes the folder's entries. Ninja can't
-    # depend on a mod's own files, which fail the build once removed.
+if mods_built and mods_dir.is_dir():
+    # Adding, removing, or replacing a mod folder changes this folder's
+    # entries. A file added to or removed from a mod folder in place doesn't.
     config.reconfig_deps.append(mods_dir)
-elif not config.non_matching and any(path.is_dir() for path in mods_dir.glob("[!.]*")):
-    print("mods/ is ignored: mods are only built with --non-matching")
+elif any(path.is_dir() for path in mods_dir.glob("[!.]*")):
+    print("mods/ is ignored: mods are only built with --non-matching, and not for PAL")
 
 # Base flags, common to most GC/Wii games.
 # Generally leave untouched, with overrides added below.
@@ -683,6 +685,13 @@ trk26_objects = [
     Object(Matching, "TRK_Minnow_Dolphin.a/gdev_main.c", source="gdev_main.c", extra_cflags=["-sdata 8"]),
     Object(Matching, "TRK_Minnow_Dolphin.a/MWTrace.c", source="MWTrace.c", extra_cflags=["-sdata 8"]),
     Object(Matching, "TRK_Minnow_Dolphin.a/MWCriticalSection_gc.cpp", source="MWCriticalSection_gc.cpp"),
+]
+
+# The objects the mods add to foresta.rel. A mod's own sources are outside
+# src/.
+mod_objects = [
+    *([Object(Matching, "game/m_mod_villager.c")] if mod_villager_num > 0 else []),
+    *(Object(Matching, source.as_posix(), src_dir=".") for mod in mod_list for source in mod.sources),
 ]
 
 config.libs = [
@@ -5352,12 +5361,7 @@ config.libs = [
         "cflags": cflags_foresta,
         "objects": [
             # Object(Matching, "src/path/to/my/custom/c_file.c"),
-            *([Object(Matching, "mods/m_mod_villager.c")] if mod_villager_num > 0 else []),
-            *(
-                Object(Matching, source.as_posix(), src_dir=".")
-                for mod in mod_list
-                for source in mod.sources
-            ),
+            *mod_objects,
         ],
     },
 ]
@@ -5391,8 +5395,7 @@ config.add_objects = {
     # module_id 1 is foresta.rel
     1: [
         # "src/path/to/my/custom/c_file.c",
-        *(["mods/m_mod_villager.c"] if mod_villager_num > 0 else []),
-        *(source.as_posix() for mod in mod_list for source in mod.sources),
+        *(obj.name for obj in mod_objects),
     ],
 }
 

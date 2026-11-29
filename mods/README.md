@@ -2,9 +2,10 @@
 
 Each folder here is a mod, which non-matching builds
 (`python configure.py --non-matching`) add to `foresta.rel`. Matching builds
-ignore this folder. Adding, removing, or replacing a mod's folder re-runs
-`configure.py` on the next `ninja`; after adding a file to a mod or changing
-a villager's slot in place, run `configure.py` again yourself.
+and PAL builds ignore this folder. Adding, removing, or replacing a mod's
+folder re-runs `configure.py` on the next `ninja`; after adding or removing a
+file in a mod, or changing a villager's slot in place, run `configure.py`
+again yourself. Changing the highest slot used rebuilds every object.
 
 A mod folder's name must match `[a-z][a-z0-9_]*`; folders starting with `.`
 are skipped. It holds any number of `.c` files, each built as its own object,
@@ -14,8 +15,8 @@ and optionally a `villager.inc` that adds one villager.
 
 A mod villager gets a new villager ID instead of replacing one: the slot it
 names, from 0 to 16, makes its index `238 + slot` (ID `0xE0EE + slot`). Save
-files store villagers by ID, so a villager's slot must stay the same once a
-save has met it. Two mods can't share a slot, and slots below the highest one
+files store villagers by ID, so once a save has met a villager, its mod must
+stay, in the same slot. Two mods can't share a slot, and slots below the highest one
 used that no mod takes become villagers who never move in.
 
 The original game loads villager names and catchphrases from the disc; a mod
@@ -32,15 +33,15 @@ file with one `MOD_SECTION_*` macro defined:
 #if defined(MOD_SECTION_EXTERNS)
 /* declarations of what the draw row below refers to */
 extern cKF_Skeleton_R_c cKF_bs_r_cat_1;
-extern unsigned short wolfcat_pal[];
-extern unsigned char wolfcat_tmem_txt[];
+extern unsigned short mod_wolfcat_pal[];
+extern unsigned char mod_wolfcat_tmem_txt[];
 /* ... */
 #elif defined(MOD_SECTION_DRAW)
     { /* an aNPC_draw_data_c, as in src/data/npc/npc_draw_data.c */ },
 #elif defined(MOD_SECTION_LOOKS)
     mNpc_LOOKS_BOY,
 #elif defined(MOD_SECTION_DEFAULT)
-    { ITM_CLOTH003, MOD_CATCHPHRASE_STR(0), 0x00 }, /* cloth, catchphrase, umbrella */
+    { ITM_CLOTH003, MOD_CATCHPHRASE_STR, 0x00 }, /* cloth, catchphrase, umbrella */
 #elif defined(MOD_SECTION_GROW)
     mNpc_GROW_MOVE_IN,
 #elif defined(MOD_SECTION_HOUSE)
@@ -52,10 +53,13 @@ extern unsigned char wolfcat_tmem_txt[];
 #endif
 ```
 
-The catchphrase's string number must be `MOD_CATCHPHRASE_STR(slot)` with the
-villager's own slot. Names and catchphrases use the game's character codes
+The catchphrase's string number is `MOD_CATCHPHRASE_STR`, which names the
+villager's own: the build defines `MOD_VILLAGER_SLOT` as its slot around its
+rows. Each section holds one row, or the next villager's rows shift. Names
+and catchphrases use the game's character codes
 (`include/m_font.h`), which match ASCII for letters, digits, and some
 punctuation.
 
 A villager drawn on a new model defines the model and textures in the mod's
-`.c` files, with symbol names that don't clash with the game's or other mods'.
+`.c` files. Starting their names with `mod_<mod name>` keeps them from
+clashing with the game's or other mods'.

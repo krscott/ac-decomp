@@ -3828,7 +3828,7 @@ extern void mNpc_LoadNpcNameString(u8* dst, u8 name_id) {
 
 #if MOD_VILLAGER_NUM > 0
     if (dst != NULL && name_id >= MOD_VILLAGER_IDX_START && name_id < MOD_VILLAGER_IDX_START + MOD_VILLAGER_NUM) {
-        bcopy(mod_villager_name_tbl[name_id - MOD_VILLAGER_IDX_START], dst, ANIMAL_NAME_LEN);
+        bcopy(mModVillager_name_tbl[name_id - MOD_VILLAGER_IDX_START], dst, ANIMAL_NAME_LEN);
         return;
     }
 #endif

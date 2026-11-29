@@ -29,7 +29,7 @@ extern void mString_Load_StringFromRom(u8* dst, int dst_len, int str_no) {
 #if MOD_VILLAGER_NUM > 0
     if (str_no >= MOD_CATCHPHRASE_STR_START && str_no < MOD_CATCHPHRASE_STR_START + MOD_VILLAGER_NUM) {
         mem_clear(dst, dst_len, CHAR_SPACE);
-        bcopy(mod_villager_catchphrase_tbl[str_no - MOD_CATCHPHRASE_STR_START], dst,
+        bcopy(mModVillager_catchphrase_tbl[str_no - MOD_CATCHPHRASE_STR_START], dst,
               dst_len < ANIMAL_CATCHPHRASE_LEN ? dst_len : ANIMAL_CATCHPHRASE_LEN);
         return;
     }
