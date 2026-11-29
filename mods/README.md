@@ -47,8 +47,8 @@ the game's tables:
     "tex_data": {
       "texture": "mod_wolfcat_tmem_txt",
       "palette": "mod_wolfcat_pal",
-      "eye_texture": ["mod_wolfcat_eye1_TA_tex_txt", "... 8 in all"],
-      "mouth_texture": ["mod_wolfcat_mouth1_TA_tex_txt", "... 6 in all, or null"],
+      "eye_texture": ["mod_wolfcat_eye1_TA_tex_txt", "...", "mod_wolfcat_eye8_TA_tex_txt"],
+      "mouth_texture": ["mod_wolfcat_mouth1_TA_tex_txt", "...", "mod_wolfcat_mouth6_TA_tex_txt"],
       "_40": 0, "_44": 32, "_48": 128
     },
     "scale": 0.009, "talk_type": 0, "species_sub_idx": 0, "umbrella_type": 0,
@@ -58,6 +58,7 @@ the game's tables:
 }
 ```
 
+- Every field but `comment` is required.
 - `name` (at most 8 characters) and `catchphrase` (at most 10) use only the
   characters the game draws as ASCII: letters, digits, space, and
   `!"%&'(),-.:<=>?@_`.
@@ -67,8 +68,9 @@ the game's tables:
   `npc_def_list`, `npc_house_list`, and `npc_draw_data_tbl`, named as in
   `mNpc_Default_Data_c` (without the catchphrase number, which the build
   fills in), `mNpc_NpcHouseData_c`, and `aNPC_draw_data_c`. The skeleton and
-  textures are C symbol names, which the build declares; the other fields
-  are numbers, or C constant expressions in strings.
+  textures are C symbol names, which the build declares; `eye_texture` lists
+  8 and `mouth_texture` 6, with `null` for none. The other fields are numbers,
+  or C constant expressions in strings, such as `"0x0226"`.
 
 `configure.py` checks every `villager.json`, and fails naming the field at
 fault.
