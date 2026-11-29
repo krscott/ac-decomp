@@ -46,8 +46,8 @@ GROWS = {
     "never": "mNpc_GROW_NEVER",
 }
 
-# The generated file's sections, one per table the tables include it in,
-# EXTERNS declaring what the draw rows refer to.
+# The generated file's sections: EXTERNS, declaring what the draw rows refer
+# to, then one per table that includes the file.
 SECTIONS = ["EXTERNS", "DRAW", "LOOKS", "DEFAULT", "GROW", "HOUSE", "NAME", "CATCHPHRASE"]
 VILLAGER_FIELDS = ["slot", "name", "catchphrase", "personality", "grow", "default", "house", "draw"]
 # The fields of the game's row structs, in order.
@@ -218,8 +218,8 @@ def _read_villager(file: Path) -> Villager:
 
     try:
         data = json.loads(file.read_text(encoding="utf-8"), object_pairs_hook=unique)
-    except json.JSONDecodeError as e:
-        raise SystemExit(f"mods: {file}: not valid JSON: {e}")
+    except (OSError, ValueError) as e:  # JSON, UTF-8, and read errors
+        raise SystemExit(f"mods: {file}: can't be read as JSON: {e}")
     return _villager(file, data)
 
 

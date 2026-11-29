@@ -66,11 +66,11 @@ the game's tables:
   `grow` is `starter`, `move_in`, or `never`.
 - `default`, `house`, and `draw` hold the fields of the villager's rows in
   `npc_def_list`, `npc_house_list`, and `npc_draw_data_tbl`, named as in
-  `mNpc_Default_Data_c` (without the catchphrase number, which the build
-  fills in), `mNpc_NpcHouseData_c`, and `aNPC_draw_data_c`. The skeleton and
-  textures are C symbol names, which the build declares; `eye_texture` lists
-  8 and `mouth_texture` 6, with `null` for none. The other fields are numbers,
-  or C constant expressions in strings, such as `"0x0226"`.
+  `mNpc_Default_Data_c` (without the catchphrase number, which the build fills
+  in), `mNpc_NpcHouseData_c`, and `aNPC_draw_data_c`. The skeleton, palette,
+  and textures are C symbol names, which the build declares; `eye_texture`
+  lists 8 and `mouth_texture` 6, with `null` for none. The other fields are
+  numbers, or C constant expressions in strings, such as `"0x0226"`.
 
 `configure.py` checks every `villager.json`, and fails naming the field at
 fault.
