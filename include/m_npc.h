@@ -83,7 +83,8 @@ enum {
     mNpc_GROW_MOVE_IN,
     mNpc_GROW_ISLANDER,
 
-    mNpc_GROW_NUM
+    mNpc_GROW_NUM,
+    mNpc_GROW_NEVER /* never moves in: unused mod slots */
 };
 
 enum {

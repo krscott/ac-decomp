@@ -238,6 +238,10 @@ mNpc_NpcHouseData_c npc_house_list[] = {
   { 0, 1, ITM_WALL60, ITM_CARPET60, 0x0330, 0x0331 },
   { 1, 2, ITM_WALL44, ITM_CARPET44, 0x01e8, 0x01e9 },
   { 2, 1, ITM_WALL39, ITM_CARPET20, 0x01ea, 0x01eb },
+#define MOD_SECTION_HOUSE
+#include "mods/villagers.inc"
+#undef MOD_SECTION_HOUSE
   { 1, 2, ITM_WALL39, ITM_CARPET41, 0x0000, 0x0000 },
   { 1, 2, ITM_WALL03, ITM_CARPET03, 0x0000, 0x0000 }
 };
+MOD_ASSERT_ARRAY_COUNT(npc_house_list, ALL_NPC_NUM);

@@ -58,6 +58,10 @@ class Object:
             "extra_asflags": [],
             "extra_cflags": [],
             "extra_clang_flags": [],
+            # Files the compile depends on beyond its dependency output, such
+            # as generated includes: ninja can't match the output's absolute
+            # paths to the step that generates them.
+            "implicit": [],
             "lib": None,
             "mw_version": None,
             "objdiff": None,
@@ -1027,7 +1031,7 @@ def generate_build_ninja(
                 rule=build_rule,
                 inputs=src_path,
                 variables=variables,
-                implicit=build_implcit,
+                implicit=[*build_implcit, *obj.options["implicit"]],
                 order_only="pre-compile",
             )
             if compile_obj_path != obj.src_obj_path:

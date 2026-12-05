@@ -143,10 +143,27 @@ typedef struct offset_table_s {
   mCoBG_OffsetTable_c table;
 } mNT_offset_table_c;
 
+/* Villagers added by mods (see mods/README.md) take the indices after the
+ * original villagers, before the two test villagers. configure.py sets
+ * MOD_VILLAGER_NUM to the slots up to the highest one a mod uses, or 0; the
+ * default is for tools that read the headers without its flags. */
+#ifndef MOD_VILLAGER_NUM
+#define MOD_VILLAGER_NUM 0
+#endif
+#define MOD_VILLAGER_IDX_START 236
+#define MOD_VILLAGER_SLOT_MAX 17 /* every villager's index must stay below 0xFF, its u8 name_id's "none" */
+#if MOD_VILLAGER_NUM > MOD_VILLAGER_SLOT_MAX
+#error "mods use more villager slots than the game's villager IDs allow"
+#endif
+/* Fails to compile unless the array table has count entries, which keeps
+ * the villager tables at one row per villager. */
+#define MOD_ASSERT_ARRAY_COUNT(table, count) \
+    typedef char table##_count_assert[(sizeof(table) / sizeof((table)[0]) == (count)) ? 1 : -1]
+
 /* TODO: these should be calculated via definitions later */
-#define NPC_NUM 236
+#define NPC_NUM (MOD_VILLAGER_IDX_START + MOD_VILLAGER_NUM) /* the villagers that can move in */
+#define ALL_NPC_NUM (NPC_NUM + 2) // include the two test villagers
 #define NPC_ISLANDER_NUM 18
-#define ALL_NPC_NUM NPC_NUM + 2 // include the two test villagers
 
 #define TICKET_STACK_MAX 5
 #define WISP_STACK_MAX 5
@@ -538,7 +555,23 @@ extern int mNT_check_unknown(mActor_name_t item_no);
 
 #define ITEM_IS_PLAYER_HOUSE(item) ((item) >= HOUSE0 && (item) < (HOUSE3 + 1))
 #define ITEM_IS_NPC_HOUSE(item) ((item) >= NPC_HOUSE_START && (item) < NPC_HOUSE_END)
+#if MOD_VILLAGER_NUM > 0
+#define ITEM_IS_DUMMY_NPC_HOUSE(item)                                                       \
+    (((item) >= DUMMY_NPC_HOUSE_START && (item) < (DUMMY_NPC_HOUSE_END + 1)) ||             \
+     ((item) >= MOD_DUMMY_NPC_HOUSE_START && (item) < (MOD_DUMMY_NPC_HOUSE_START + MOD_VILLAGER_NUM)))
+/* The door marker of a villager's house. The original range ends where the
+ * player houses' markers start, so mod villagers' markers use a free range,
+ * and the test villagers keep their original markers. */
+#define NPC_HOUSE_TO_DUMMY(house)                                                           \
+    ((house) < NPC_HOUSE_START + MOD_VILLAGER_IDX_START                                     \
+         ? (house) - NPC_HOUSE_START + DUMMY_NPC_HOUSE_000                                  \
+     : (house) < NPC_HOUSE_START + NPC_NUM                                                  \
+         ? (house) - (NPC_HOUSE_START + MOD_VILLAGER_IDX_START) + MOD_DUMMY_NPC_HOUSE_START \
+         : (house) - MOD_VILLAGER_NUM - NPC_HOUSE_START + DUMMY_NPC_HOUSE_000)
+#else
 #define ITEM_IS_DUMMY_NPC_HOUSE(item) ((item) >= DUMMY_NPC_HOUSE_START && (item) < (DUMMY_NPC_HOUSE_END + 1))
+#define NPC_HOUSE_TO_DUMMY(house) ((house) - NPC_HOUSE_START + DUMMY_NPC_HOUSE_000)
+#endif
 #define ITEM_IS_ISLAND_NPC_HOUSE(item) ((item) >= COTTAGE_NPC && (item) < COTTAGE_NPC_END)
 
 #define ITEM_IS_SIGNBOARD(item) ((item) >= SIGNBOARD_START && (item) <= SIGNBOARD_END)
@@ -3047,7 +3080,7 @@ enum ftr1_e {
 #define NPC_HOUSE_START 0x5000
 #define NPC_HOUSE000 NPC_HOUSE_START
 //
-#define NPC_HOUSE_END 0x50EE
+#define NPC_HOUSE_END (NPC_HOUSE_START + ALL_NPC_NUM)
 
 #define STRUCTURE_START 0x5800
 #define HOUSE0 (STRUCTURE_START + 0)
@@ -3601,10 +3634,10 @@ enum ftr1_e {
 #define NPC_PIGLEG   (NPC_START + 233) // 0xE0E9
 #define NPC_ANKHA    (NPC_START + 234) // 0xE0EA
 #define NPC_PUNCHY   (NPC_START + 235) // 0xE0EB
-#define NPC_END      (NPC_START + 236) // 0xE0EC
-#define NPC_TEST0    (NPC_START + 236) // 0xE0EC
-#define NPC_TEST1    (NPC_START + 237) // 0xE0ED
-#define NPC_ALL_END  (NPC_START + 238) // 0xE0EE
+#define NPC_END      (NPC_START + NPC_NUM) // 0xE0EC without mods
+#define NPC_TEST0    (NPC_START + NPC_NUM) // 0xE0EC without mods
+#define NPC_TEST1    (NPC_START + NPC_NUM + 1) // 0xE0ED without mods
+#define NPC_ALL_END  (NPC_START + ALL_NPC_NUM) // 0xE0EE without mods
 
 #define DUMMY_START 0xF000
 #define DUMMY_MAILBOX0 (DUMMY_START + 1) // 0xF001
@@ -3930,6 +3963,7 @@ enum ftr1_e {
 #define RSV_POLICE_ITEM_30 0xF146
 #define RSV_POLICE_ITEM_31 0xF147
 #define RSV_POLICE_ITEM_END 0xF148
+#define MOD_DUMMY_NPC_HOUSE_START 0xF150 /* to 0xF160, which no ID of the original game uses */
 
 #define RSV_SHOP_PAPER 0xFE00
 #define RSV_SHOP_CLOTH 0xFE01

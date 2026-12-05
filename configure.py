@@ -29,6 +29,7 @@ from tools.project import (
     generate_build,
     is_windows,
 )
+from tools import mods
 
 # Game versions
 DEFAULT_VERSION = 0
@@ -227,6 +228,24 @@ if args.map:
 # Use for any additional files that should cause a re-configure when modified
 config.reconfig_deps = []
 
+# Mods (see mods/README.md) are only built into non-matching builds. PAL
+# builds list their own sources, which leave mods out.
+mods_dir = Path("mods")
+mods_built = config.non_matching and not is_pal
+mod_list = mods.scan(mods_dir) if mods_built else []
+mod_villager_num = mods.villager_num(mod_list)
+# The villagers' rows, which the game's villager tables include, and which
+# are empty without villager mods. Ninja can't match the absolute paths of
+# MWCC's dependency output to the step that generates them, so the tables
+# depend on the rows by name.
+mod_rows = [config.build_dir / config.version / "include" / "mods" / "villagers.inc"]
+if mods_built and mods_dir.is_dir():
+    # Adding, removing, or replacing a mod folder changes this folder's
+    # entries. A file added to or removed from a mod folder in place doesn't.
+    config.reconfig_deps += [mods_dir, Path("tools/mods.py")]
+elif any(path.is_dir() for path in mods_dir.glob("[!.]*")):
+    print("mods/ is ignored: mods are only built with --non-matching, and not for PAL")
+
 # Base flags, common to most GC/Wii games.
 # Generally leave untouched, with overrides added below.
 cflags_base = [
@@ -259,6 +278,7 @@ cflags_base = [
     f"-i build/{config.version}/include",
     f"-DVERSION={version_num}",
     f"-d GAME_LANGUAGE={language_ids[language]}",
+    f"-d MOD_VILLAGER_NUM={mod_villager_num}",
 ]
 
 # Debug flags
@@ -670,6 +690,13 @@ trk26_objects = [
     Object(Matching, "TRK_Minnow_Dolphin.a/gdev_main.c", source="gdev_main.c", extra_cflags=["-sdata 8"]),
     Object(Matching, "TRK_Minnow_Dolphin.a/MWTrace.c", source="MWTrace.c", extra_cflags=["-sdata 8"]),
     Object(Matching, "TRK_Minnow_Dolphin.a/MWCriticalSection_gc.cpp", source="MWCriticalSection_gc.cpp"),
+]
+
+# The objects the mods add to foresta.rel. A mod's own sources are outside
+# src/.
+mod_objects = [
+    *([Object(Matching, "game/m_mod_villager.c", implicit=mod_rows)] if mod_villager_num > 0 else []),
+    *(Object(Matching, source.as_posix(), src_dir=".") for mod in mod_list for source in mod.sources),
 ]
 
 config.libs = [
@@ -1833,7 +1860,7 @@ config.libs = [
             Object(Matching, "game/m_museum_display.c"),
             Object(Matching, "game/m_mushroom.c"),
             Object(Matching, "game/m_music_ovl.c"),
-            Object(Matching, "game/m_name_table.c"),
+            Object(Matching, "game/m_name_table.c", implicit=mod_rows),
             Object(Matching, "game/m_needlework.c"),
             Object(Matching, "game/m_needlework_ovl.c"),
             Object(Matching, "game/m_notice.c"),
@@ -2167,10 +2194,10 @@ config.libs = [
             Object(Matching, "data/npc/model/tex/hgh_1.c"),
             Object(Matching, "data/npc/model/mdl/hgs_1.c"),
             Object(Matching, "data/npc/model/tex/hgs_1.c"),
-            Object(Matching, "data/npc/default_list.c"),
-            Object(Matching, "data/npc/npc_draw_data.c"),
-            Object(Matching, "data/npc/grow_list.c"),
-            Object(Matching, "data/npc/house_list.c"),
+            Object(Matching, "data/npc/default_list.c", implicit=mod_rows),
+            Object(Matching, "data/npc/npc_draw_data.c", implicit=mod_rows),
+            Object(Matching, "data/npc/grow_list.c", implicit=mod_rows),
+            Object(Matching, "data/npc/house_list.c", implicit=mod_rows),
             Object(Matching, "data/npc/model/mdl/oct_1.c"),
             Object(Matching, "data/npc/model/tex/oct_1.c"),
             Object(Matching, "data/npc/model/mdl/ost_1.c"),
@@ -5339,6 +5366,7 @@ config.libs = [
         "cflags": cflags_foresta,
         "objects": [
             # Object(Matching, "src/path/to/my/custom/c_file.c"),
+            *mod_objects,
         ],
     },
 ]
@@ -5372,6 +5400,7 @@ config.add_objects = {
     # module_id 1 is foresta.rel
     1: [
         # "src/path/to/my/custom/c_file.c",
+        *(obj.name for obj in mod_objects),
     ],
 }
 
@@ -5431,6 +5460,25 @@ if is_aus:
 # Grab the specific GameID so we can format our strings properly
 version = config.version
 out_dir = config.build_dir / version
+
+# The villager rows that the game's tables include from mods/villagers.inc
+config.custom_build_rules.append(
+    {
+        "name": "mods",
+        # The mods as configure found them, so a change to the set changes
+        # the command and regenerates the rows.
+        "command": f"$python tools/mods.py --villager-num {mod_villager_num} $out $in",
+        "description": "MODS $out",
+    }
+)
+config.custom_build_steps.setdefault("pre-compile", []).append(
+    {
+        "rule": "mods",
+        "outputs": mod_rows,
+        "inputs": mods.villager_files(mod_list),
+        "implicit": Path("tools/mods.py"),
+    }
+)
 
 
 # This generates the build steps needed for preprocessing

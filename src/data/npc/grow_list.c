@@ -1,4 +1,5 @@
 #include "m_npc.h"
+#include "m_name_table.h"
 
 s8 npc_grow_list[] = {
   mNpc_GROW_STARTER,
@@ -237,6 +238,10 @@ s8 npc_grow_list[] = {
   mNpc_GROW_ISLANDER,
   mNpc_GROW_ISLANDER,
   mNpc_GROW_STARTER,
+#define MOD_SECTION_GROW
+#include "mods/villagers.inc"
+#undef MOD_SECTION_GROW
   mNpc_GROW_STARTER,
   mNpc_GROW_STARTER
 };
+MOD_ASSERT_ARRAY_COUNT(npc_grow_list, ALL_NPC_NUM);

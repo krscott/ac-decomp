@@ -1,5 +1,6 @@
 #include "m_npc.h"
 #include "m_name_table.h"
+#include "m_mod_villager.h"
 
 mNpc_Default_Data_c npc_def_list[] = {
   { ITM_CLOTH038, 0x0077, 0x00 },
@@ -238,6 +239,10 @@ mNpc_Default_Data_c npc_def_list[] = {
   { ITM_CLOTH027, 0x0729, 0x1f },
   { ITM_CLOTH026, 0x072a, 0x11 },
   { ITM_CLOTH191, 0x072c, 0x0d },
+#define MOD_SECTION_DEFAULT
+#include "mods/villagers.inc"
+#undef MOD_SECTION_DEFAULT
   { ITM_CLOTH244, 0x072c, 0x01 },
   { ITM_CLOTH003, 0x0025, 0x00 }
 };
+MOD_ASSERT_ARRAY_COUNT(npc_def_list, ALL_NPC_NUM);
