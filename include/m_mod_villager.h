@@ -12,8 +12,6 @@
  * villager names and catchphrases from the disc; mod villagers' come from
  * these compiled tables, indexed by slot. */
 
-#if MOD_VILLAGER_NUM > 0
-
 /* The catchphrase_str_idx of the mod villager in slot n is
  * MOD_CATCHPHRASE_STR_START + n: string numbers past the disc's, which
  * mString_Load_StringFromRom serves from mModVillager_catchphrase_tbl. */
@@ -21,7 +19,5 @@
 
 extern u8 mModVillager_name_tbl[][ANIMAL_NAME_LEN];
 extern u8 mModVillager_catchphrase_tbl[][ANIMAL_CATCHPHRASE_LEN];
-
-#endif
 
 #endif

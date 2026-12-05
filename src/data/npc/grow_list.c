@@ -238,18 +238,10 @@ s8 npc_grow_list[] = {
   mNpc_GROW_ISLANDER,
   mNpc_GROW_ISLANDER,
   mNpc_GROW_STARTER,
-#if MOD_VILLAGER_NUM > 0
-  /* NPC_NUM covers the test villagers once mods add villagers */
-  mNpc_GROW_NEVER,
-  mNpc_GROW_NEVER,
 #define MOD_SECTION_GROW
 #include "mods/villagers.inc"
 #undef MOD_SECTION_GROW
-#else
   mNpc_GROW_STARTER,
   mNpc_GROW_STARTER
-#endif
 };
-#if MOD_VILLAGER_NUM > 0
 MOD_ASSERT_ARRAY_COUNT(npc_grow_list, ALL_NPC_NUM);
-#endif

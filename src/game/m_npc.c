@@ -3827,7 +3827,10 @@ extern void mNpc_LoadNpcNameString(u8* dst, u8 name_id) {
     u32 base_addr;
 
 #if MOD_VILLAGER_NUM > 0
-    if (dst != NULL && name_id >= MOD_VILLAGER_IDX_START && name_id < MOD_VILLAGER_IDX_START + MOD_VILLAGER_NUM) {
+    if (name_id >= NPC_NUM && name_id < ALL_NPC_NUM) {
+        /* The disc's names end with the test villagers', after the original villagers' */
+        name_id -= MOD_VILLAGER_NUM;
+    } else if (dst != NULL && name_id >= MOD_VILLAGER_IDX_START && name_id < NPC_NUM) {
         bcopy(mModVillager_name_tbl[name_id - MOD_VILLAGER_IDX_START], dst, ANIMAL_NAME_LEN);
         return;
     }

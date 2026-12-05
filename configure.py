@@ -234,10 +234,11 @@ mods_dir = Path("mods")
 mods_built = config.non_matching and not is_pal
 mod_list = mods.scan(mods_dir) if mods_built else []
 mod_villager_num = mods.villager_num(mod_list)
-# The villagers' rows, which the game's villager tables include. Ninja can't
-# match the absolute paths of MWCC's dependency output to the step that
-# generates them, so the tables depend on the rows by name.
-mod_rows = [config.build_dir / config.version / "include" / "mods" / "villagers.inc"] if mod_villager_num > 0 else []
+# The villagers' rows, which the game's villager tables include, and which
+# are empty without villager mods. Ninja can't match the absolute paths of
+# MWCC's dependency output to the step that generates them, so the tables
+# depend on the rows by name.
+mod_rows = [config.build_dir / config.version / "include" / "mods" / "villagers.inc"]
 if mods_built and mods_dir.is_dir():
     # Adding, removing, or replacing a mod folder changes this folder's
     # entries. A file added to or removed from a mod folder in place doesn't.
@@ -277,7 +278,7 @@ cflags_base = [
     f"-i build/{config.version}/include",
     f"-DVERSION={version_num}",
     f"-d GAME_LANGUAGE={language_ids[language]}",
-    *([f"-d MOD_VILLAGER_NUM={mod_villager_num}"] if mod_villager_num > 0 else []),
+    f"-d MOD_VILLAGER_NUM={mod_villager_num}",
 ]
 
 # Debug flags
@@ -5461,24 +5462,23 @@ version = config.version
 out_dir = config.build_dir / version
 
 # The villager rows that the game's tables include from mods/villagers.inc
-if mod_villager_num > 0:
-    config.custom_build_rules.append(
-        {
-            "name": "mods",
-            # The mods as configure found them, so a change to the set
-            # changes the command and regenerates the rows.
-            "command": f"$python tools/mods.py --villager-num {mod_villager_num} $out $in",
-            "description": "MODS $out",
-        }
-    )
-    config.custom_build_steps.setdefault("pre-compile", []).append(
-        {
-            "rule": "mods",
-            "outputs": mod_rows,
-            "inputs": mods.villager_files(mod_list),
-            "implicit": Path("tools/mods.py"),
-        }
-    )
+config.custom_build_rules.append(
+    {
+        "name": "mods",
+        # The mods as configure found them, so a change to the set changes
+        # the command and regenerates the rows.
+        "command": f"$python tools/mods.py --villager-num {mod_villager_num} $out $in",
+        "description": "MODS $out",
+    }
+)
+config.custom_build_steps.setdefault("pre-compile", []).append(
+    {
+        "rule": "mods",
+        "outputs": mod_rows,
+        "inputs": mods.villager_files(mod_list),
+        "implicit": Path("tools/mods.py"),
+    }
+)
 
 
 # This generates the build steps needed for preprocessing

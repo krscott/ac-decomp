@@ -354,7 +354,7 @@ def main() -> None:
     parser.add_argument(
         "villagers",
         type=Path,
-        nargs="+",
+        nargs="*",
         help="each mod's villager.json, as configure.py found them",
     )
     args = parser.parse_args()

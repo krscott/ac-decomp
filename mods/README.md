@@ -14,10 +14,12 @@ and optionally a `villager.json` that adds one villager.
 ## Villagers
 
 A mod villager gets a new villager ID instead of replacing one: its slot,
-from 0 to 16, makes its index `238 + slot` (ID `0xE0EE + slot`). Save files
-store villagers by ID, so once a save has met a villager, its mod must stay,
-in the same slot. Two mods can't share a slot, and slots below the highest
-one used that no mod takes become villagers who never move in.
+from 0 to 16, makes its index `236 + slot` (ID `0xE0EC + slot`), after the
+original villagers. The game's two test villagers, who never move in, follow
+the highest slot used. Save files store villagers by ID, so once a save has
+met a villager, its mod must stay, in the same slot. Two mods can't share a
+slot, and slots below the highest one used that no mod takes become
+villagers who never move in.
 
 The original game loads villager names and catchphrases from the disc; a mod
 villager's come from its `villager.json`. Its dialogue comes from its
