@@ -80,3 +80,24 @@ fault.
 A villager drawn on a new model defines the model and textures in the mod's
 `.c` files. Starting their names with `mod_<mod name>` keeps them from
 clashing with the game's or other mods'.
+
+## Starting villagers
+
+To test villagers in the game, `--starters` names villagers that a new town
+starts with:
+
+```sh
+python configure.py --non-matching --starters 12,wolfcat
+```
+
+Each comma-separated item is a villager's index or the folder name of a mod
+with a `villager.json`. An original villager's index is the number in its
+`NPC_<NAME>` define in `include/m_name_table.h` (`NPC_ROSIE` is
+`NPC_START + 12`), or its villager ID minus `0xE000`; a mod villager's is
+`236 + slot`. A new town has 6 villagers: the listed ones come first, in
+order, whatever their personality or whether they normally start in a town,
+and the rest are random starters, each with a personality none of the others
+has. A listed islander can also end up on the island. Only new towns
+change; existing saves keep their villagers.
+`--starters` needs `--non-matching`, and isn't supported for PAL. To change
+the list, run `configure.py` again.

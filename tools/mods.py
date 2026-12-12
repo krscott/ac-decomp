@@ -20,6 +20,11 @@ NAME_PATTERN = re.compile(r"[a-z][a-z0-9_]*")
 VILLAGER_FILE = "villager.json"
 # Must match MOD_VILLAGER_SLOT_MAX in include/m_name_table.h.
 SLOT_MAX = 17
+# The original villagers' count, the index of slot 0 (MOD_VILLAGER_IDX_START).
+SLOT_START = 236
+# The villagers a new town starts with (mNpc_LOOKS_NUM, which m_npc.c checks
+# the starters against).
+NEW_TOWN_VILLAGERS = 6
 SYMBOL_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # A C constant expression: names, numbers, operators, and parentheses.
 VALUE_PATTERN = re.compile(r"[A-Za-z0-9_.+\-*/%()|&<>~^ ]+")
@@ -173,6 +178,46 @@ def villager_num(mods: list[Mod]) -> int:
 
 def villager_files(mods: list[Mod]) -> list[Path]:
     return [mod.path / VILLAGER_FILE for mod in mods if mod.villager]
+
+
+def starters(items: str, mods: list[Mod]) -> tuple[list[int], list[Path]]:
+    """The villager indices that configure's --starters names, in order: each
+    comma-separated item is an index or the name of a mod with a villager.
+    Also returns the villager files of the mods it names, whose slots the
+    indices depend on. Raises ValueError naming the item at fault."""
+    by_name = {mod.name: mod for mod in mods}
+    mod_indices = {SLOT_START + mod.villager.slot: mod for mod in mods if mod.villager}
+    indices: list[int] = []
+    files: list[Path] = []
+    for item in items.split(","):
+        item = item.strip()
+        if re.fullmatch(r"[0-9]+", item):
+            index = int(item)
+            if index >= SLOT_START and index not in mod_indices:
+                in_use = ", ".join(str(i) for i in sorted(mod_indices))
+                mod_villagers = f"mod villagers are {in_use}" if in_use else "no mod has a villager"
+                raise ValueError(
+                    f"{item}: no villager has index {index}; the original villagers are "
+                    f"0 to {SLOT_START - 1}, and {mod_villagers}"
+                )
+            mod = mod_indices.get(index)
+        elif item in by_name:
+            mod = by_name[item]
+            if mod.villager is None:
+                raise ValueError(f"{item}: mod {item} has no {VILLAGER_FILE}")
+            index = SLOT_START + mod.villager.slot
+        elif NAME_PATTERN.fullmatch(item):
+            raise ValueError(f"{item}: no mod named {item} in mods/")
+        else:
+            raise ValueError(f"{item!r} is neither a villager index nor a mod name")
+        if index in indices:
+            raise ValueError(f"{item}: names villager {index} again")
+        indices.append(index)
+        if mod is not None:
+            files.append(mod.path / VILLAGER_FILE)
+    if len(indices) > NEW_TOWN_VILLAGERS:
+        raise ValueError(f"names {len(indices)} villagers, but a new town starts with {NEW_TOWN_VILLAGERS}")
+    return indices, files
 
 
 def registry(mods: list[Mod]) -> str:
