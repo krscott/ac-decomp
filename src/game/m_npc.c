@@ -2465,6 +2465,73 @@ static void mNpc_ResetHaveAppeared() {
     }
 }
 
+#ifdef MOD_STARTER_NUM
+/* The indices of the villagers a new town starts with before the random
+ * ones, in order: configure.py's --starters (see mods/README.md), as
+ * MOD_STARTER_0.., since MWCC splits a define's value at commas. */
+static int mNpc_mod_starters[MOD_STARTER_NUM] = {
+    MOD_STARTER_0,
+#if MOD_STARTER_NUM > 1
+    MOD_STARTER_1,
+#endif
+#if MOD_STARTER_NUM > 2
+    MOD_STARTER_2,
+#endif
+#if MOD_STARTER_NUM > 3
+    MOD_STARTER_3,
+#endif
+#if MOD_STARTER_NUM > 4
+    MOD_STARTER_4,
+#endif
+#if MOD_STARTER_NUM > 5
+    MOD_STARTER_5,
+#endif
+};
+typedef char mNpc_mod_starters_count_assert[(MOD_STARTER_NUM <= mNpc_LOOKS_NUM) ? 1 : -1];
+
+static int mNpc_IsModStarter(int idx) {
+    int i;
+
+    for (i = 0; i < ARRAY_COUNT(mNpc_mod_starters); i++) {
+        if (mNpc_mod_starters[i] == idx) {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+/* Puts the starters, except those already in town, into the empty ones of
+ * the town's first count villagers, whatever their grow permission and
+ * personality, and adds their personalities to looks_bitfield. */
+static void mNpc_SetModStarters(Animal_c* animal, int count, u8* looks_bitfield) {
+    int animal_idx = 0;
+    int i;
+
+    for (i = 0; i < ARRAY_COUNT(mNpc_mod_starters); i++) {
+        int idx = mNpc_mod_starters[i];
+        mActor_name_t npc_id = NPC_START | idx;
+
+        if (mNpc_SearchAnimalinfo(animal, npc_id, ANIMAL_NUM_MAX) != -1) {
+            continue;
+        }
+
+        while (animal_idx < count && animal[animal_idx].id.npc_id != EMPTY_NO) {
+            animal_idx++;
+        }
+
+        if (animal_idx == count) {
+            break;
+        }
+
+        mNpc_SetDefAnimal(&animal[animal_idx], npc_id, npc_def_list);
+        *looks_bitfield |= (1 << npc_looks_table[idx]);
+        mNpc_SetHaveAppeared(npc_id);
+        mNpc_ResetAnimalRelation(animal_idx);
+    }
+}
+#endif
+
 static void mNpc_DecideLivingNpcMax(Animal_c* animal, u8 count, int malloc_flag) {
     static int fakeTable[NPC_NUM];
 
@@ -2479,6 +2546,12 @@ static void mNpc_DecideLivingNpcMax(Animal_c* animal, u8 count, int malloc_flag)
     def_list = npc_def_list;
     grow_list = npc_grow_list;
 
+#ifdef MOD_STARTER_NUM
+    if (animal != NULL) {
+        mNpc_SetModStarters(animal, count, &looks_bitfield);
+    }
+#endif
+
     while (count != 0) {
         if (animal == NULL) {
             break;
@@ -2488,6 +2561,13 @@ static void mNpc_DecideLivingNpcMax(Animal_c* animal, u8 count, int malloc_flag)
             int idx = fakeTable[i];
             mActor_name_t npc_id = NPC_START | idx;
             int grow_perm = mNpc_GetDefGrowPermission(idx, grow_list, NPC_NUM);
+
+#ifdef MOD_STARTER_NUM
+            /* Already placed, or already in town */
+            if (mNpc_IsModStarter(idx)) {
+                grow_perm = mNpc_GROW_NEVER;
+            }
+#endif
 
             if (grow_perm == mNpc_GROW_STARTER) {
                 int looks = npc_looks_table[idx];

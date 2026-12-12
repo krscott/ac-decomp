@@ -144,6 +144,12 @@ parser.add_argument(
     help="builds equivalent (but non-matching) or modded objects",
 )
 parser.add_argument(
+    "--starters",
+    metavar="VILLAGERS",
+    help="with --non-matching: the villagers a new town starts with, before random ones, "
+    "as comma-separated villager indices or mod names (see mods/README.md)",
+)
+parser.add_argument(
     "--warn",
     dest="warn",
     type=str,
@@ -245,6 +251,26 @@ if mods_built and mods_dir.is_dir():
     config.reconfig_deps += [mods_dir, Path("tools/mods.py")]
 elif any(path.is_dir() for path in mods_dir.glob("[!.]*")):
     print("mods/ is ignored: mods are only built with --non-matching, and not for PAL")
+
+# The villagers a new town starts with, which m_npc.c alone takes, so changing
+# them rebuilds only it.
+starter_cflags = []
+if args.starters is not None:
+    if not config.non_matching:
+        parser.error("--starters requires --non-matching")
+    if is_pal:
+        parser.error("--starters is not supported for PAL, whose builds leave mods out")
+    try:
+        starters, starter_files = mods.starters(args.starters, mod_list)
+    except ValueError as e:
+        parser.error(f"--starters: {e}")
+    # One define each: MWCC splits a define's value at commas.
+    starter_cflags = [
+        f"-d MOD_STARTER_NUM={len(starters)}",
+        *(f"-d MOD_STARTER_{i}={index}" for i, index in enumerate(starters)),
+    ]
+    # Editing a named mod's slot changes its index.
+    config.reconfig_deps += starter_files
 
 # Base flags, common to most GC/Wii games.
 # Generally leave untouched, with overrides added below.
@@ -1865,7 +1891,7 @@ config.libs = [
             Object(Matching, "game/m_needlework_ovl.c"),
             Object(Matching, "game/m_notice.c"),
             Object(Matching, "game/m_notice_ovl.c"),
-            Object(Matching, "game/m_npc.c"),
+            Object(Matching, "game/m_npc.c", extra_cflags=starter_cflags),
             Object(Matching, "game/m_npc_schedule.c"),
             Object(Matching, "game/m_npc_walk.c"),
             Object(Matching, "game/m_olib.c"),
